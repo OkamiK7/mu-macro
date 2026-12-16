@@ -13,6 +13,29 @@ function textoTelegram(e: EstadoAlertas | null): string {
   return e.telegram_ligado ? "Ligado" : "Não ligado";
 }
 
+// Fora da função: a aba é redesenhada a cada estado novo e o código precisa continuar na tela.
+let codigoAtual: { comando: string; bot: string; ate: number } | null = null;
+const VALIDADE_MS = 10 * 60_000; // igual ao CODIGO_MS do servidor
+
+function cartaoCodigo(): HTMLElement | null {
+  if (!codigoAtual || Date.now() > codigoAtual.ate) return null;
+  const { comando, bot } = codigoAtual;
+  const copiar = el("button", {
+    onclick: async () => {
+      try {
+        await navigator.clipboard.writeText(comando);
+        mensagem("Copiado.");
+      } catch {
+        mensagem("Não deu para copiar. Digite o comando no Telegram.", true);
+      }
+    },
+  }, "Copiar");
+  return el("div", {},
+    el("p", {}, "Pelo celular: no Telegram, mande para o @", bot, ":"),
+    el("div", { class: "linha" }, el("strong", {}, comando), copiar),
+    el("p", { class: "dica" }, "O código vale 10 minutos."));
+}
+
 export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: () => void): HTMLElement {
   const mudar = async () => { await salvar(cfg); redesenhar(); };
   const al = cfg.alertas;
@@ -21,8 +44,14 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
     onclick: async () => {
       botaoTelegram.disabled = true;
       try {
-        await ligarTelegram();
-        mensagem("Abri o Telegram. Aperte Começar (Start) no bot para terminar.");
+        const link = new URL(await ligarTelegram());
+        codigoAtual = {
+          comando: `/ligar ${link.searchParams.get("start") ?? ""}`,
+          bot: link.pathname.slice(1),
+          ate: Date.now() + VALIDADE_MS,
+        };
+        redesenhar();
+        mensagem("Abri o Telegram. Aperte Começar (Start) no bot, ou use o código abaixo no celular.");
       } catch (e) {
         mensagem(String(e), true);
       } finally {
@@ -59,6 +88,7 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
       el("h3", {}, "Telegram"),
       el("p", {}, "Situação: ", el("strong", {}, textoTelegram(estado))),
       el("div", { class: "linha" }, botaoTelegram, botaoTeste),
+      cartaoCodigo(),
       estado?.pendentes ? el("p", { class: "dica" }, `${estado.pendentes} aviso(s) esperando a conexão voltar.`) : null,
       estado?.erro ? el("p", { class: "erro" }, estado.erro) : null),
     el("div", { class: "cartao" },
