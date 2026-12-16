@@ -4,3 +4,4 @@ pub mod teclas;
 pub mod leitura;
 pub mod pocoes;
 pub mod combo;
+pub mod motor;
