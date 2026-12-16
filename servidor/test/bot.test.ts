@@ -85,6 +85,19 @@ describe("bot do Telegram", () => {
     expect(ultima(d)).toBe("Nenhum PC está ligado a este chat.");
   });
 
+  it("print_pede_aos_pcs_e_o_pc_recebe_uma_vez", async () => {
+    const d = deps();
+    const { auth } = await criarPc(d);
+    await tratar(mensagem("/print"), d);
+    expect(ultima(d)).toBe("Nenhum PC está ligado a este chat.");
+    await tratar(mensagem(`/ligar ${await codigo(d, auth)}`), d);
+    await tratar(mensagem("/print"), d);
+    expect(ultima(d)).toContain("Pedi o print das janelas do MU a 1 PC.");
+    const eu = async () => ((await (await tratar(pedido("GET", "/pcs/eu", undefined, auth), d)).json()) as { print_pedido: boolean }).print_pedido;
+    expect(await eu()).toBe(true);
+    expect(await eu()).toBe(false);
+  });
+
   it("desligar_tira_os_pcs_do_chat", async () => {
     const d = deps();
     const { id, auth } = await criarPc(d);

@@ -36,10 +36,41 @@ describe("rotas do PC", () => {
     const d = deps();
     const { auth, id } = await criar(d);
     let r = await tratar(pedido("GET", "/pcs/eu", undefined, auth), d);
-    expect(await r.json()).toEqual({ nome: "PC da sala", telegram_ligado: false });
+    expect(await r.json()).toEqual({ nome: "PC da sala", telegram_ligado: false, print_pedido: false });
     await ligarTelegram(d, id);
     r = await tratar(pedido("GET", "/pcs/eu", undefined, auth), d);
-    expect(await r.json()).toEqual({ nome: "PC da sala", telegram_ligado: true });
+    expect(await r.json()).toEqual({ nome: "PC da sala", telegram_ligado: true, print_pedido: false });
+  });
+
+  it("evento_com_foto_manda_foto_com_legenda", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await ligarTelegram(d, id);
+    const r = await tratar(pedido("POST", "/eventos", { tipo: "morreu", janela: "MU 1", foto: "AQID" }, auth), d);
+    expect(r.status).toBe(202);
+    expect(d.tg.fotos).toEqual([{ chat: 555, legenda: "💀 PC da sala: o personagem do MU 1 morreu.", bytes: 3 }]);
+    expect(d.tg.enviadas).toEqual([]);
+  });
+
+  it("foto_invalida_vira_so_texto", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await ligarTelegram(d, id);
+    await tratar(pedido("POST", "/eventos", { tipo: "morreu", janela: "MU 1", foto: "%%%" }, auth), d);
+    expect(d.tg.fotos).toEqual([]);
+    expect(d.tg.enviadas.at(-1)?.texto).toBe("💀 PC da sala: o personagem do MU 1 morreu.");
+  });
+
+  it("print_sem_janela_e_sem_imagem_avisam_em_texto", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await ligarTelegram(d, id);
+    await tratar(pedido("POST", "/eventos", { tipo: "print" }, auth), d);
+    await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 2" }, auth), d);
+    expect(d.tg.enviadas.map((m) => m.texto)).toEqual([
+      "📸 PC da sala: nenhuma janela do MU aberta.",
+      "📸 PC da sala: MU 2 sem imagem (minimizada?).",
+    ]);
   });
 
   it("codigo_gera_link_do_bot", async () => {

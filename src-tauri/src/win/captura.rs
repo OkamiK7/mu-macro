@@ -53,6 +53,16 @@ pub fn png(q: &Quadro) -> Vec<u8> {
     saida
 }
 
+/// JPEG do quadro para o Telegram: uns 300 KB contra 3 MB do PNG (o Telegram recomprime a foto de qualquer jeito).
+pub fn jpg(q: &Quadro) -> Vec<u8> {
+    let mut saida = vec![];
+    let enc = jpeg_encoder::Encoder::new(&mut saida, 85);
+    if enc.encode(&q.bgra, q.w as u16, q.h as u16, jpeg_encoder::ColorType::Bgra).is_err() {
+        return vec![];
+    }
+    saida
+}
+
 #[cfg(not(windows))]
 pub fn capturar(_info: &InfoJanela, _ret: (u32, u32, u32, u32)) -> Option<Quadro> {
     None

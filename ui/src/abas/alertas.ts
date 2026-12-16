@@ -1,5 +1,5 @@
 // Aba Alertas: vigia todas as janelas do MU e avisa no Telegram quando uma cai.
-import { Config, EstadoAlertas, SituacaoJanela, ligarTelegram, mandarTeste } from "../api";
+import { Config, EstadoAlertas, SituacaoJanela, abrirPastaPrints, ligarTelegram, mandarTeste } from "../api";
 import { caixa, campoNumero, campoTexto, el, mensagem, rotulo, salvar } from "../ui";
 
 const SITUACAO: Record<SituacaoJanela, string> = {
@@ -92,6 +92,12 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
       cartaoCodigo(),
       estado?.pendentes ? el("p", { class: "dica" }, `${estado.pendentes} aviso(s) esperando a conexão voltar.`) : null,
       estado?.erro ? el("p", { class: "erro" }, estado.erro) : null),
+    el("div", { class: "cartao" },
+      el("h3", {}, "Prints"),
+      el("p", { class: "dica" },
+        "Cada alerta chega no Telegram com o print da janela e fica guardado em Documentos\\MU Macro\\prints. ",
+        "As mortes também vão para o relatorio_mortes.csv. No Telegram, /print pede o print de todas as janelas."),
+      el("button", { onclick: () => abrirPastaPrints().catch((e) => mensagem(String(e), true)) }, "Abrir pasta dos prints")),
     el("div", { class: "cartao" },
       el("h3", {}, "Janelas vigiadas"),
       !al.ligado

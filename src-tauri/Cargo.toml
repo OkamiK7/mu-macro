@@ -20,6 +20,7 @@ tauri-plugin-process = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 ureq = { version = "2", features = ["json"] }
+jpeg-encoder = "0.7"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
@@ -32,4 +33,6 @@ windows = { version = "0.58", features = [
   "Win32_Security",
   "Win32_UI_HiDpi",
   "Win32_Storage_Xps",
+  "Win32_System_SystemInformation",
+  "Win32_System_Diagnostics_Debug",
 ] }

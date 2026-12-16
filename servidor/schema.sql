@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS pcs (
 CREATE INDEX IF NOT EXISTS pcs_chat ON pcs (chat_id);
 CREATE INDEX IF NOT EXISTS pcs_sinal ON pcs (vigia_ligada, avisado_offline, ultimo_sinal);
 
+-- /print do Telegram: o PC busca e apaga o pedido em GET /pcs/eu.
+CREATE TABLE IF NOT EXISTS pedidos_print (
+  pc_id TEXT PRIMARY KEY,
+  pedido INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS codigos (
   codigo TEXT PRIMARY KEY,
   pc_id TEXT NOT NULL,
