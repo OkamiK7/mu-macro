@@ -22,6 +22,29 @@ pub fn eh_mu(info: &InfoJanela, f: &FiltroJanela) -> bool {
     contem(&info.exe, &f.exe_contem) || contem(&info.titulo, &f.titulo_contem)
 }
 
+/// Regra mais estrita para a vigia, que olha todas as janelas e não só a da frente:
+/// o exe casa como em `eh_mu`; o título precisa ser igual ao filtro ou começar com ele
+/// seguido de algo que não seja letra ("MU", "MU Online", "MU - Servidor"), para não
+/// pegar "Mundo", "Music" ou "MU Macro" por acaso.
+pub fn eh_mu_vigia(info: &InfoJanela, f: &FiltroJanela) -> bool {
+    let titulo = info.titulo.trim().to_lowercase();
+    if titulo.starts_with("mu macro") {
+        return false;
+    }
+    let exe = f.exe_contem.trim().to_lowercase();
+    if !exe.is_empty() && info.exe.to_lowercase().contains(&exe) {
+        return true;
+    }
+    let filtro = f.titulo_contem.trim().to_lowercase();
+    if filtro.is_empty() {
+        return false;
+    }
+    match titulo.strip_prefix(&filtro) {
+        Some(resto) => resto.chars().next().map_or(true, |c| !c.is_alphabetic()),
+        None => false,
+    }
+}
+
 #[cfg(windows)]
 pub use sistema::*;
 
@@ -79,7 +102,7 @@ mod sistema {
         }
     }
 
-    fn nome_exe(pid: u32) -> Option<String> {
+    pub(crate) fn nome_exe(pid: u32) -> Option<String> {
         unsafe {
             let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
             let mut buf = [0u16; 1024];
@@ -147,6 +170,19 @@ mod testes {
         let f = FiltroJanela { exe_contem: "".into(), titulo_contem: "MU".into() };
         assert!(eh_mu(&info("x.exe", "MU Online"), &f));
         assert!(!eh_mu(&info("x.exe", "Bloco de notas"), &f));
+    }
+
+    #[test]
+    fn vigia_nao_pega_outros_programas() {
+        let f = FiltroJanela { exe_contem: "main.exe".into(), titulo_contem: "MU".into() };
+        assert!(eh_mu_vigia(&info("C:\\MU\\main.exe", "Qualquer"), &f));
+        assert!(eh_mu_vigia(&info("x.exe", "MU"), &f));
+        assert!(eh_mu_vigia(&info("x.exe", "mu online"), &f));
+        assert!(eh_mu_vigia(&info("x.exe", "MU - Last MU"), &f));
+        assert!(!eh_mu_vigia(&info("mu-macro.exe", "MU Macro"), &f));
+        assert!(!eh_mu_vigia(&info("chrome.exe", "YouTube Music"), &f));
+        assert!(!eh_mu_vigia(&info("explorer.exe", "Mundo"), &f));
+        assert!(!eh_mu_vigia(&info("discord.exe", "#mu-online - Discord"), &f));
     }
 
     #[test]

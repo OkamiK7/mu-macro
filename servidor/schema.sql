@@ -1,0 +1,23 @@
+-- Banco D1 do servidor de alertas do MU Macro.
+CREATE TABLE IF NOT EXISTS pcs (
+  id TEXT PRIMARY KEY,
+  chave_hash TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  chat_id INTEGER,
+  criado INTEGER NOT NULL,
+  ultimo_sinal INTEGER,
+  vigia_ligada INTEGER NOT NULL DEFAULT 0,
+  janelas INTEGER NOT NULL DEFAULT 0,
+  avisado_offline INTEGER NOT NULL DEFAULT 0,
+  hora_inicio INTEGER NOT NULL DEFAULT 0,
+  hora_contagem INTEGER NOT NULL DEFAULT 0,
+  descartados INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS pcs_chat ON pcs (chat_id);
+CREATE INDEX IF NOT EXISTS pcs_sinal ON pcs (vigia_ligada, avisado_offline, ultimo_sinal);
+
+CREATE TABLE IF NOT EXISTS codigos (
+  codigo TEXT PRIMARY KEY,
+  pc_id TEXT NOT NULL,
+  expira INTEGER NOT NULL
+);

@@ -10,6 +10,9 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      # Endereço do servidor de alertas, colocado no programa na hora de compilar.
+      MU_MACRO_SERVIDOR: ${{ vars.MU_MACRO_SERVIDOR }}
     steps:
       - uses: actions/checkout@v4
 

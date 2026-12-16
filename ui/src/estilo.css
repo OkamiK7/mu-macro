@@ -38,3 +38,5 @@ ul.perfis li.ativo input[type=text] { border-color: var(--destaque); }
 .marca { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #fff; border: 2px solid var(--destaque); pointer-events: none; }
 #mensagem { position: fixed; bottom: 14px; right: 14px; padding: 8px 14px; border-radius: 6px; max-width: 60%; }
 #mensagem.ok { background: #1f4a2b; } #mensagem.erro { background: #5a1c1c; }
+.linha { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+p.erro { color: #ff8a8a; margin: 4px 0 0; }

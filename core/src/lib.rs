@@ -5,3 +5,4 @@ pub mod leitura;
 pub mod pocoes;
 pub mod combo;
 pub mod motor;
+pub mod vigia;

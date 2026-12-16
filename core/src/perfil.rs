@@ -144,6 +144,23 @@ impl Default for FiltroJanela {
     }
 }
 
+/// Alertas de desconexão (vigia de todas as janelas do MU).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Alertas {
+    pub ligado: bool,
+    /// Minutos com a imagem parada antes de avisar (1 a 30).
+    pub minutos_parada: u32,
+    /// Nome deste PC nas mensagens. Vazio usa o nome do Windows.
+    pub nome_pc: String,
+}
+
+impl Default for Alertas {
+    fn default() -> Self {
+        Alertas { ligado: false, minutos_parada: 3, nome_pc: String::new() }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -154,6 +171,7 @@ pub struct Config {
     pub max_teclas_por_seg: u32,
     pub segurar_tecla_ms: u32,
     pub calibracoes: Vec<Calibracao>,
+    pub alertas: Alertas,
 }
 
 impl Default for Config {
@@ -166,6 +184,7 @@ impl Default for Config {
             max_teclas_por_seg: 20,
             segurar_tecla_ms: 30,
             calibracoes: vec![],
+            alertas: Alertas::default(),
         }
     }
 }
@@ -191,6 +210,9 @@ pub fn validar(cfg: &Config) -> Result<(), String> {
     }
     if cfg.max_teclas_por_seg == 0 {
         return Err("Teclas por segundo precisa ser maior que zero.".into());
+    }
+    if !(1..=30).contains(&cfg.alertas.minutos_parada) {
+        return Err("Tela parada: use de 1 a 30 minutos.".into());
     }
     for p in &cfg.perfis {
         let mut teclas: Vec<(&str, &str)> = p

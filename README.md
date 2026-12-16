@@ -54,7 +54,21 @@ Teclas aceitas: letras, números, `F1` a `F24`, `Num0` a `Num9`, `Space`, `Tab`,
 ### 5. Perfis
 Na aba **Perfis**, crie um perfil por personagem. Cada um tem o seu combo e as suas poções.
 
-As configurações ficam em `%APPDATA%\MU Macro\config.json`. Se o arquivo estragar, o programa abre com o padrão e guarda o arquivo ruim como `config.json.quebrado`.
+### 6. Alertas de desconexão
+Na aba **Alertas**, ligue **Vigiar as janelas do MU** e aperte **Ligar meu Telegram**. O Telegram abre no bot; aperte **Começar** (Start). Depois use **Mandar teste** para conferir.
+
+Você recebe uma mensagem quando:
+- uma janela do MU fecha;
+- a imagem de um MU fica parada pelo tempo escolhido (padrão 3 minutos);
+- este PC para de dar sinal (MU Macro fechado, PC desligado ou sem internet), e outra quando ele volta.
+
+A vigia olha todas as janelas do MU, mesmo atrás de outras, mas não consegue ler uma janela minimizada. Ela só olha; quem aperta teclas continua sendo o combo, no MU da frente. Os MUs aparecem numerados ("MU 1", "MU 2") na ordem em que foram abertos.
+
+No Telegram, o bot aceita `/status` (seus PCs), `/desligar` (para de avisar neste chat) e `/apagar` (apaga tudo o que está guardado sobre você).
+
+O servidor guarda só o número do seu chat no Telegram, o nome do PC, o horário do último sinal e quantas janelas estão abertas.
+
+As configurações ficam em `%APPDATA%\MU Macro\config.json`, e o cadastro do PC no servidor de alertas em `credenciais.json`, na mesma pasta. Se o `config.json` estragar, o programa abre com o padrão e guarda o arquivo ruim como `config.json.quebrado`.
 
 ## Desenvolver
 
@@ -80,6 +94,8 @@ Uma vez só:
 3. No `src-tauri/tauri.conf.json`, troque `COLOQUE_A_CHAVE_PUBLICA` pelo conteúdo de `mu-macro.key.pub`.
 4. No GitHub, em Settings > Secrets and variables > Actions, crie `TAURI_SIGNING_PRIVATE_KEY` (conteúdo de `mu-macro.key`) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (a senha).
 
+5. Para os alertas, publique o servidor seguindo `servidor/README.md` e crie a variável `MU_MACRO_SERVIDOR` (em Settings > Secrets and variables > Actions > Variables) com o endereço dele, por exemplo `https://mu-macro-alertas.seu-nome.workers.dev`. Sem ela, a aba Alertas avisa que o servidor não foi configurado.
+
 A cada versão:
 1. Suba o número da versão em `src-tauri/tauri.conf.json`.
 2. Crie e envie a tag:
@@ -89,4 +105,4 @@ A cada versão:
    ```
 3. O GitHub Actions roda os testes, monta o instalador assinado e publica a release com o `latest.json`. Quem já tem o programa recebe a atualização ao abrir.
 
-Para gerar o instalador no seu próprio PC, defina antes as variáveis `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e rode `npm run tauri build`.
+Para gerar o instalador no seu próprio PC, defina antes as variáveis `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` e `MU_MACRO_SERVIDOR` e rode `npm run tauri build`.
