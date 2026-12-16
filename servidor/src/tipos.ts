@@ -23,6 +23,8 @@ export interface Banco {
   /** PCs com vigia ligada, Telegram ligado, ainda não avisados e com último sinal antes de `antesDe`. */
   pcsSemSinal(antesDe: number): Promise<Pc[]>;
   apagarPcsDoChat(chat: number): Promise<number>;
+  /** Apaga os PCs sem Telegram ligado e sem sinal (ou criados) antes de `antesDe`. */
+  apagarAbandonados(antesDe: number): Promise<number>;
   salvarCodigo(codigo: string, pcId: string, expira: number): Promise<void>;
   /** Apaga o código e devolve o PC dele, se ainda vale. */
   usarCodigo(codigo: string, agora: number): Promise<string | null>;

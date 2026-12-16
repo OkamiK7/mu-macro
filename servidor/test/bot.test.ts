@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tratar, verificarSemSinal } from "../src/logica";
+import { ABANDONADO_MS, limparAbandonados, tratar, verificarSemSinal } from "../src/logica";
 import { deps, pedido } from "./memoria";
 
 type D = ReturnType<typeof deps>;
@@ -135,6 +135,19 @@ describe("bot do Telegram", () => {
     d.relogio.t += 5 * 60_000;
     expect(await verificarSemSinal(d)).toBe(0);
     expect((await d.banco.pcPorId(id))?.avisado_offline).toBe(true);
+  });
+
+  it("apaga_so_cadastro_sem_telegram_e_sem_sinal_ha_30_dias", async () => {
+    const d = deps();
+    const solto = await criarPc(d, "nunca ligou");
+    const ligado = await criarPc(d, "ligado");
+    await tratar(mensagem(`/start ${await codigo(d, ligado.auth)}`), d);
+    d.relogio.t += ABANDONADO_MS - 1;
+    expect(await limparAbandonados(d)).toBe(0);
+    d.relogio.t += 2;
+    expect(await limparAbandonados(d)).toBe(1);
+    expect(await d.banco.pcPorId(solto.id)).toBeNull();
+    expect(await d.banco.pcPorId(ligado.id)).not.toBeNull();
   });
 
   it("vigia_desligada_nao_avisa_sem_sinal", async () => {

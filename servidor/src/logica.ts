@@ -227,6 +227,14 @@ async function webhookTelegram(req: Request, d: Deps): Promise<Response> {
   return vazio(200);
 }
 
+export const ABANDONADO_MS = 30 * 24 * HORA_MS;
+
+/** Tarefa periódica: apaga cadastros que nunca ligaram (ou desligaram) o Telegram e não dão sinal
+ * há 30 dias. Se o PC voltar, o MU Macro se cadastra de novo sozinho. */
+export async function limparAbandonados(d: Deps): Promise<number> {
+  return d.banco.apagarAbandonados(d.agora() - ABANDONADO_MS);
+}
+
 /** Tarefa periódica: avisa uma vez quando um PC com vigia ligada para de dar sinal. */
 export async function verificarSemSinal(d: Deps): Promise<number> {
   const lista = await d.banco.pcsSemSinal(d.agora() - SEM_SINAL_MS);

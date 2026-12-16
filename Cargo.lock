@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "mu-macro"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "base64 0.22.1",
  "dirs 5.0.1",

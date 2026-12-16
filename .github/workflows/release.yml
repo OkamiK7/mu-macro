@@ -41,3 +41,17 @@ jobs:
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
+
+      # O código é privado: o programa não consegue baixar daqui. Copia instalador, assinatura e
+      # latest.json para o repositório público OkamiK7/mu-macro-versoes, com os links trocados.
+      - name: Copiar para o repositório público de versões
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir copia && cd copia
+          GH_TOKEN="${{ secrets.GITHUB_TOKEN }}" gh release download "$TAG" -R "$GITHUB_REPOSITORY"
+          sed -i 's#github.com/OkamiK7/mu-macro/releases#github.com/OkamiK7/mu-macro-versoes/releases#g' latest.json
+          grep -q mu-macro-versoes latest.json
+          GH_TOKEN="${{ secrets.VERSOES_TOKEN }}" gh release create "$TAG" -R OkamiK7/mu-macro-versoes \
+            --title "MU Macro $TAG" --notes "Baixe o instalador MU.Macro_*_x64-setup.exe abaixo." ./*
