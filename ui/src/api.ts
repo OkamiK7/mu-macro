@@ -63,3 +63,4 @@ export const lerEstadoAlertas = () => invoke<EstadoAlertas>("estado_alertas");
 export const aoMudarAlertas = (f: (e: EstadoAlertas) => void) => listen<EstadoAlertas>("alertas", (ev) => f(ev.payload));
 export const ligarTelegram = () => invoke<string>("ligar_telegram");
 export const mandarTeste = () => invoke<void>("mandar_teste");
+export const abrirPastaPrints = () => invoke<void>("abrir_pasta_prints");

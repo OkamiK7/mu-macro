@@ -2,6 +2,7 @@
 mod alertas;
 mod comandos;
 mod nuvem;
+mod prints;
 mod servico;
 mod win;
 
@@ -37,7 +38,8 @@ fn main() {
             comandos::estado,
             comandos::estado_alertas,
             comandos::ligar_telegram,
-            comandos::mandar_teste
+            comandos::mandar_teste,
+            comandos::abrir_pasta_prints
         ])
         .run(tauri::generate_context!())
         .expect("erro ao abrir o MU Macro");

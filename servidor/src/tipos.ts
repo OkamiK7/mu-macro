@@ -26,10 +26,18 @@ export interface Banco {
   salvarCodigo(codigo: string, pcId: string, expira: number): Promise<void>;
   /** Apaga o código e devolve o PC dele, se ainda vale. */
   usarCodigo(codigo: string, agora: number): Promise<string | null>;
+  /** O dono mandou /print: guarda o pedido para cada PC buscar. */
+  pedirPrint(pcIds: string[], agora: number): Promise<void>;
+  /** Apaga o pedido de print do PC e diz se havia um. */
+  usarPedidoPrint(pcId: string): Promise<boolean>;
+  /** Nomes dos bosses e mobs de evento (tabela mobs_evento). */
+  mobsEvento(): Promise<string[]>;
 }
 
 export interface Telegram {
   enviar(chat: number, texto: string): Promise<void>;
+  /** Foto (JPEG) com legenda; se o Telegram recusar a foto, manda só o texto. */
+  enviarFoto(chat: number, foto: Uint8Array, legenda: string): Promise<void>;
 }
 
 export interface Deps {

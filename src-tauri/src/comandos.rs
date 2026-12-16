@@ -128,3 +128,11 @@ pub async fn mandar_teste(a: State<'_, crate::alertas::Alertas>) -> Result<(), S
     .await
     .map_err(|_| "erro interno".to_string())?
 }
+
+/// Abre Documentos\MU Macro (prints e relatório das mortes) no Explorer.
+#[tauri::command]
+pub fn abrir_pasta_prints() -> Result<(), String> {
+    let p = crate::prints::pasta();
+    std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    std::process::Command::new("explorer").arg(&p).spawn().map(|_| ()).map_err(|e| e.to_string())
+}

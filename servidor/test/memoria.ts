@@ -4,6 +4,7 @@ import type { Banco, Deps, Pc, Telegram } from "../src/tipos";
 export class BancoMemoria implements Banco {
   pcs = new Map<string, Pc>();
   codigos = new Map<string, { pcId: string; expira: number }>();
+  pedidos = new Set<string>();
   async criarPc(pc: Pc) { this.pcs.set(pc.id, { ...pc }); }
   async pcPorId(id: string) { const p = this.pcs.get(id); return p ? { ...p } : null; }
   async atualizarPc(id: string, campos: Partial<Pc>) {
@@ -19,6 +20,7 @@ export class BancoMemoria implements Banco {
     let n = 0;
     for (const [id, p] of this.pcs) if (p.chat_id === chat) { this.pcs.delete(id); n++; }
     for (const [c, v] of this.codigos) if (!this.pcs.has(v.pcId)) this.codigos.delete(c);
+    for (const id of this.pedidos) if (!this.pcs.has(id)) this.pedidos.delete(id);
     return n;
   }
   async salvarCodigo(codigo: string, pcId: string, expira: number) { this.codigos.set(codigo, { pcId, expira }); }
@@ -28,11 +30,17 @@ export class BancoMemoria implements Banco {
     this.codigos.delete(codigo);
     return c.expira > agora ? c.pcId : null;
   }
+  async pedirPrint(pcIds: string[]) { for (const id of pcIds) this.pedidos.add(id); }
+  async usarPedidoPrint(pcId: string) { return this.pedidos.delete(pcId); }
+  mobs = ["Hydra", "Red Dragon"];
+  async mobsEvento() { return this.mobs; }
 }
 
 export class TelegramMemoria implements Telegram {
   enviadas: { chat: number; texto: string }[] = [];
+  fotos: { chat: number; legenda: string; bytes: number }[] = [];
   async enviar(chat: number, texto: string) { this.enviadas.push({ chat, texto }); }
+  async enviarFoto(chat: number, foto: Uint8Array, legenda: string) { this.fotos.push({ chat, legenda, bytes: foto.length }); }
 }
 
 export function deps(): Deps & { banco: BancoMemoria; tg: TelegramMemoria; relogio: { t: number } } {

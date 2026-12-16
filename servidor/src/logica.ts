@@ -34,7 +34,7 @@ async function autenticar(req: Request, d: Deps): Promise<Pc | null> {
 }
 
 /** Manda uma mensagem ao chat do PC respeitando o limite por hora. Devolve se mandou. */
-export async function mandarAviso(d: Deps, pc: Pc, texto: string): Promise<boolean> {
+export async function mandarAviso(d: Deps, pc: Pc, texto: string, foto?: Uint8Array): Promise<boolean> {
   if (pc.chat_id === null) return false;
   const agora = d.agora();
   let { hora_inicio, hora_contagem } = pc;
@@ -50,8 +50,22 @@ export async function mandarAviso(d: Deps, pc: Pc, texto: string): Promise<boole
   hora_contagem += 1;
   Object.assign(pc, { hora_inicio, hora_contagem });
   await d.banco.atualizarPc(pc.id, { hora_inicio, hora_contagem });
-  await d.tg.enviar(pc.chat_id, texto);
+  if (foto) await d.tg.enviarFoto(pc.chat_id, foto, texto);
+  else await d.tg.enviar(pc.chat_id, texto);
   return true;
+}
+
+/** Limite do sendPhoto do Telegram. */
+const FOTO_MAX = 10 * 1024 * 1024;
+
+/** A foto do evento (JPEG em base64); inválida ou grande demais vira só texto. */
+function lerFoto(v: unknown): Uint8Array | undefined {
+  if (typeof v !== "string" || v.length === 0 || v.length > Math.ceil(FOTO_MAX / 3) * 4) return undefined;
+  try {
+    return Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+  } catch {
+    return undefined;
+  }
 }
 
 function textoDoEvento(pc: Pc, corpo: Record<string, unknown>): string | null {
@@ -63,8 +77,19 @@ function textoDoEvento(pc: Pc, corpo: Record<string, unknown>): string | null {
       const min = Number.isInteger(corpo.minutos) ? (corpo.minutos as number) : 0;
       return `🟠 ${pc.nome}: a tela do ${janela} está parada há ${min} min.`;
     }
-    case "morreu":
-      return `💀 ${pc.nome}: o personagem do ${janela} morreu.`;
+    case "morreu": {
+      // Versões até a 0.1.2 mandam só a janela; as novas mandam também quem matou.
+      const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null);
+      const [quem, matador, mapa] = [texto(corpo.personagem), texto(corpo.matador), texto(corpo.mapa)];
+      if (!quem) return `💀 ${pc.nome}: o personagem do ${janela} morreu.`;
+      const onde = mapa ? ` em ${mapa}` : "";
+      if (corpo.causa === "player" && matador) return `💀 ${pc.nome}: ${quem} foi morto pelo player ${matador}${onde}.`;
+      if (corpo.causa === "mob" && matador) return `💀 ${pc.nome}: ${quem} foi morto pelo boss/mob de evento ${matador}${onde}.`;
+      return `💀 ${pc.nome}: ${quem} morreu para os mobs do spot${onde}.`;
+    }
+    case "print":
+      if (typeof corpo.janela !== "string") return `📸 ${pc.nome}: nenhuma janela do MU aberta.`;
+      return typeof corpo.foto === "string" ? `📸 ${pc.nome}: ${janela}` : `📸 ${pc.nome}: ${janela} sem imagem (minimizada?).`;
     case "teste":
       return `🔔 ${pc.nome}: teste do MU Macro. Os alertas estão chegando.`;
     default:
@@ -76,8 +101,11 @@ async function rotasDoPc(req: Request, d: Deps, rota: string): Promise<Response>
   const pc = await autenticar(req, d);
   if (!pc) return naoAutorizado();
 
+  if (req.method === "GET" && rota === "/mobs-evento") {
+    return json({ nomes: await d.banco.mobsEvento() });
+  }
   if (req.method === "GET" && rota === "/pcs/eu") {
-    return json({ nome: pc.nome, telegram_ligado: pc.chat_id !== null });
+    return json({ nome: pc.nome, telegram_ligado: pc.chat_id !== null, print_pedido: await d.banco.usarPedidoPrint(pc.id) });
   }
   if (req.method === "POST" && rota === "/pcs/codigo") {
     const codigo = d.aleatorio(4).toUpperCase();
@@ -100,10 +128,11 @@ async function rotasDoPc(req: Request, d: Deps, rota: string): Promise<Response>
     return vazio(204);
   }
   if (req.method === "POST" && rota === "/eventos") {
-    const texto = textoDoEvento(pc, await lerJson(req));
+    const corpo = await lerJson(req);
+    const texto = textoDoEvento(pc, corpo);
     if (!texto) return json({ erro: "evento_invalido" }, 400);
     if (pc.chat_id === null) return json({ erro: "telegram_nao_ligado" }, 409);
-    await mandarAviso(d, pc, texto);
+    await mandarAviso(d, pc, texto, lerFoto(corpo.foto));
     return vazio(202);
   }
   return json({ erro: "nao_encontrado" }, 404);
@@ -127,7 +156,7 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
     return json({ id, chave }, 201);
   }
   if (req.method === "POST" && rota === "/telegram") return webhookTelegram(req, d);
-  if (rota === "/pcs/eu" || rota === "/pcs/codigo" || rota === "/sinal" || rota === "/eventos") {
+  if (rota === "/pcs/eu" || rota === "/pcs/codigo" || rota === "/sinal" || rota === "/eventos" || rota === "/mobs-evento") {
     return rotasDoPc(req, d, rota);
   }
   return json({ erro: "nao_encontrado" }, 404);
@@ -136,7 +165,7 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
 const AJUDA = "Este é o bot de alertas do MU Macro.\n" +
   "Para ligar um PC, abra o MU Macro, vá na aba Alertas e aperte \"Ligar meu Telegram\".\n" +
   "/ligar CÓDIGO liga o PC pelo código que aparece no MU Macro (dá para mandar do celular)\n" +
-  "/status mostra seus PCs\n/desligar para de mandar alertas aqui\n/apagar apaga tudo o que está guardado sobre você";
+  "/print manda o print das janelas do MU\n/status mostra seus PCs\n/desligar para de mandar alertas aqui\n/apagar apaga tudo o que está guardado sobre você";
 
 const pcs = (n: number) => (n === 1 ? "1 PC" : `${n} PCs`);
 
@@ -163,6 +192,12 @@ async function comandoDoBot(d: Deps, chat: number, texto: string): Promise<strin
         return `• ${pc.nome}: ${sinal}, ${janelas}, vigia ${pc.vigia_ligada ? "ligada" : "desligada"}`;
       });
       return `Seus PCs:\n${linhas.join("\n")}`;
+    }
+    case "/print": {
+      const lista = await d.banco.pcsDoChat(chat);
+      if (lista.length === 0) return "Nenhum PC está ligado a este chat.";
+      await d.banco.pedirPrint(lista.map((pc) => pc.id), d.agora());
+      return `Pedi o print das janelas do MU a ${pcs(lista.length)}. Chega em até 2 minutos, se o MU Macro estiver aberto com a vigia ligada.`;
     }
     case "/desligar": {
       const lista = await d.banco.pcsDoChat(chat);

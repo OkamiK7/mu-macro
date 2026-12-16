@@ -35,6 +35,9 @@ pub enum Resultado {
 }
 
 pub const FILA_MAX: usize = 50;
+/// Fotos guardadas na fila; as mais velhas seguem só com o texto, para a fila não crescer
+/// demais quando o servidor fica muito tempo fora.
+pub const FOTOS_MAX: usize = 5;
 
 #[derive(Debug, Default)]
 pub struct Fila {
@@ -47,6 +50,11 @@ impl Fila {
             self.itens.pop_front();
         }
         self.itens.push_back(v);
+        if self.itens.iter().filter(|v| v.get("foto").is_some()).count() > FOTOS_MAX {
+            if let Some(o) = self.itens.iter_mut().filter_map(|v| v.as_object_mut()).find(|o| o.contains_key("foto")) {
+                o.remove("foto");
+            }
+        }
     }
     pub fn len(&self) -> usize {
         self.itens.len()
@@ -70,6 +78,9 @@ impl Fila {
 pub struct Eu {
     pub nome: String,
     pub telegram_ligado: bool,
+    /// Alguém mandou /print no Telegram: mandar o print das janelas.
+    #[serde(default)]
+    pub print_pedido: bool,
 }
 
 #[derive(Clone)]
@@ -151,6 +162,14 @@ impl Nuvem {
         }
     }
 
+    /// Bosses e mobs de evento do servidor do jogo, guardados na nuvem (tabela mobs_evento).
+    pub fn mobs_evento(&self) -> Result<Vec<String>, String> {
+        let r = self.pedir("GET", "/mobs-evento").ok_or("sem cadastro")?.call().map_err(|e| erro_legivel(&e))?;
+        let v: Value = r.into_json().map_err(|_| "Resposta estranha do servidor.".to_string())?;
+        let nomes = v["nomes"].as_array().ok_or("Resposta estranha do servidor.")?;
+        Ok(nomes.iter().filter_map(|n| n.as_str().map(String::from)).collect())
+    }
+
     /// Link do bot com um código novo, para ligar o Telegram.
     pub fn codigo(&self) -> Result<String, String> {
         let r = self.pedir("POST", "/pcs/codigo").ok_or("sem cadastro")?.call().map_err(|e| erro_legivel(&e))?;
@@ -169,6 +188,8 @@ impl Nuvem {
 
     pub fn evento(&self, v: &Value) -> Resultado {
         match self.pedir("POST", "/eventos") {
+            // Com foto o envio é maior: mais tempo antes de desistir.
+            Some(p) if v.get("foto").is_some() => classificar(p.timeout(std::time::Duration::from_secs(40)).send_json(v.clone())),
             Some(p) => classificar(p.send_json(v.clone())),
             None => Resultado::TentarDepois,
         }
@@ -203,6 +224,22 @@ mod testes {
         assert_eq!(vistos.first(), Some(&10));
         assert_eq!(vistos.last(), Some(&59));
         assert_eq!(f.len(), 0);
+    }
+
+    #[test]
+    fn fila_guarda_so_as_5_fotos_mais_novas() {
+        let mut f = Fila::default();
+        for i in 0..7 {
+            f.por(json!({ "n": i, "foto": "x" }));
+        }
+        let mut com_foto = vec![];
+        f.esvaziar(|v| {
+            if v.get("foto").is_some() {
+                com_foto.push(v["n"].as_i64().unwrap());
+            }
+            Resultado::Ok
+        });
+        assert_eq!(com_foto, vec![2, 3, 4, 5, 6]);
     }
 
     #[test]

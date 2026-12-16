@@ -72,6 +72,8 @@ pub enum SituacaoJanela {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EstadoJanela {
+    /// Para achar o print da janela (até o último antes de ela fechar).
+    pub hwnd: isize,
     pub nome: String,
     pub situacao: SituacaoJanela,
     pub hp: Option<u32>,
@@ -202,6 +204,7 @@ impl Vigia {
         self.janelas
             .iter()
             .map(|j| EstadoJanela {
+                hwnd: j.hwnd,
                 nome: j.nome(),
                 hp: j.hp,
                 situacao: if j.minimizada {

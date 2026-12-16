@@ -1,12 +1,17 @@
 //! Thread da vigia: olha todas as janelas do MU, avisa o servidor e manda sinal de vida.
 //! Só lê as janelas; quem aperta tecla é o motor, e só no MU da frente.
 use crate::nuvem::{Fila, Nuvem, Resultado};
+use crate::prints;
 use crate::servico::caminho_config;
-use crate::win::janelas_mu;
+use crate::win::captura::{jpg, Quadro};
+use crate::win::{janelas_mu, ocr};
+use base64::Engine;
+use mu_macro_core::matador::{classificar, mapa_do_titulo, personagem_do_titulo, semelhanca, Banco, Causa, Kill};
 use mu_macro_core::perfil::Config;
 use mu_macro_core::vigia::{EstadoJanela, EventoVigia, Vigia};
 use serde::Serialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -17,6 +22,10 @@ const SINAL_MS: u64 = 2 * 60_000;
 /// Enquanto o Telegram não está ligado, pergunta ao servidor com mais frequência.
 const CONFERIR_LIGACAO_MS: u64 = 15_000;
 const CADASTRO_DE_NOVO_MS: u64 = 60_000;
+/// De quanto em quanto tempo baixa de novo a lista de bosses e mobs de evento.
+const MOBS_EVENTO_MS: u64 = 6 * 3_600_000;
+/// Espera antes de reenviar a fila depois de uma falha de conexão.
+const FILA_DE_NOVO_MS: u64 = 30_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct EstadoAlertas {
@@ -56,13 +65,151 @@ impl Alertas {
     }
 }
 
-/// O evento no formato que o servidor espera em `POST /eventos`.
-pub fn evento_para_json(ev: &EventoVigia) -> Value {
-    match ev {
+/// O evento no formato que o servidor espera em `POST /eventos`, com a foto (JPEG) se houver.
+pub fn evento_para_json(ev: &EventoVigia, foto: Option<&[u8]>) -> Value {
+    let mut v = match ev {
         EventoVigia::JanelaFechada { nome } => json!({ "tipo": "janela_fechada", "janela": nome }),
         EventoVigia::TelaParada { nome, minutos } => json!({ "tipo": "tela_parada", "janela": nome, "minutos": minutos }),
         EventoVigia::Morreu { nome } => json!({ "tipo": "morreu", "janela": nome }),
+    };
+    if let Some(f) = foto.filter(|f| !f.is_empty()) {
+        v["foto"] = json!(base64::engine::general_purpose::STANDARD.encode(f));
     }
+    v
+}
+
+/// Na morte: o personagem (do título da janela), o que o matou e o mapa, se o título mostrar.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InfoMorte {
+    pub personagem: String,
+    pub causa: Causa,
+    pub mapa: Option<String>,
+}
+
+impl InfoMorte {
+    /// (causa, matador) para o servidor e o relatório.
+    fn causa_e_matador(&self) -> (&'static str, &str) {
+        match &self.causa {
+            Causa::Player(m) => ("player", m),
+            Causa::Mob(m) => ("mob", m),
+            Causa::Spot => ("spot", "mobs do spot"),
+        }
+    }
+
+    fn por_no_json(&self, v: &mut Value) {
+        let (causa, matador) = self.causa_e_matador();
+        v["personagem"] = json!(self.personagem);
+        v["causa"] = json!(causa);
+        v["matador"] = json!(matador);
+        if let Some(m) = &self.mapa {
+            v["mapa"] = json!(m);
+        }
+    }
+}
+
+/// Quanto tempo uma frase "X KILLED Y" lida continua valendo para explicar uma morte.
+const FRASE_MS: u64 = 15_000;
+
+/// As frases lidas nos últimos segundos em cada janela e o banco de nomes aprendido com elas.
+struct Frases {
+    banco: Banco,
+    recentes: Vec<(u64, isize, Kill)>,
+    mudou: bool,
+}
+
+impl Frases {
+    fn arquivo() -> std::path::PathBuf {
+        prints::pasta().join("banco_nomes.json")
+    }
+
+    fn carregar() -> Frases {
+        let banco = std::fs::read_to_string(Self::arquivo()).ok().and_then(|t| serde_json::from_str(&t).ok());
+        Frases { banco: banco.unwrap_or_else(Banco::novo), recentes: vec![], mudou: false }
+    }
+
+    /// A mesma frase fica alguns segundos na tela e aparece em todas as janelas: só aprende uma vez.
+    fn ler(&mut self, agora: u64, hwnd: isize, kills: Vec<Kill>, meus: &[String]) {
+        self.recentes.retain(|(t, ..)| agora.saturating_sub(*t) < FRASE_MS);
+        for k in kills {
+            let ja_vista = self.recentes.iter().any(|(_, _, r)| semelhanca(&r.matador, &k.matador) >= 0.85 && semelhanca(&r.vitima, &k.vitima) >= 0.85);
+            if !ja_vista {
+                self.banco.aprender(&k, meus);
+                self.mudou = true;
+            }
+            self.recentes.push((agora, hwnd, k));
+        }
+    }
+
+    fn causa(&self, hwnd: isize, personagem: &str) -> Causa {
+        let kills: Vec<Kill> = self.recentes.iter().filter(|(_, h, _)| *h == hwnd).map(|(_, _, k)| k.clone()).collect();
+        classificar(&kills, personagem, &self.banco)
+    }
+
+    fn salvar(&mut self) {
+        if !self.mudou {
+            return;
+        }
+        self.mudou = false;
+        let _ = std::fs::create_dir_all(prints::pasta());
+        if let Ok(t) = serde_json::to_string_pretty(&self.banco) {
+            if let Err(e) = std::fs::write(Self::arquivo(), t) {
+                eprintln!("não consegui salvar o banco de nomes: {e}");
+            }
+        }
+    }
+}
+
+fn nome_e_pasta(ev: &EventoVigia) -> (&str, &'static str) {
+    match ev {
+        EventoVigia::JanelaFechada { nome } => (nome, "janela_fechada"),
+        EventoVigia::TelaParada { nome, .. } => (nome, "tela_parada"),
+        EventoVigia::Morreu { nome } => (nome, "mortes"),
+    }
+}
+
+/// Como o MU Alerta antigo: som na morte, print guardado no PC, morte no relatório e foto no Telegram.
+fn registrar(ev: &EventoVigia, q: Option<&Quadro>, info: Option<&InfoMorte>) -> Value {
+    if matches!(ev, EventoVigia::Morreu { .. }) {
+        prints::som_morte();
+    }
+    let mut v = match q {
+        None => evento_para_json(ev, None),
+        Some(q) => {
+            let (nome, pasta) = nome_e_pasta(ev);
+            let (base, hora) = (prints::pasta(), prints::agora());
+            match prints::salvar(&base, pasta, nome, &hora, q) {
+                Ok(arq) if pasta == "mortes" => {
+                    let (causa, matador) = info.map(|i| i.causa_e_matador()).unwrap_or(("", ""));
+                    let (pers, mapa) = info.map(|i| (i.personagem.as_str(), i.mapa.as_deref().unwrap_or(""))).unwrap_or(("", ""));
+                    let _ = prints::anotar_morte(&base, &hora, nome, &arq, &[pers, causa, matador, mapa]);
+                }
+                Ok(_) => {}
+                Err(e) => eprintln!("não consegui salvar o print: {e}"),
+            }
+            evento_para_json(ev, Some(&jpg(q)))
+        }
+    };
+    if let Some(i) = info {
+        i.por_no_json(&mut v);
+    }
+    v
+}
+
+/// Resposta ao /print do Telegram: a foto de cada janela (ou o aviso de que não há janela).
+fn pedido_de_print(janelas: &[EstadoJanela], ultimos: &HashMap<isize, Quadro>) -> Vec<Value> {
+    if janelas.is_empty() {
+        return vec![json!({ "tipo": "print" })];
+    }
+    janelas
+        .iter()
+        .map(|j| {
+            let mut v = json!({ "tipo": "print", "janela": j.nome });
+            if let Some(q) = ultimos.get(&j.hwnd) {
+                v["foto"] = json!(base64::engine::general_purpose::STANDARD.encode(jpg(q)));
+            }
+            v
+        })
+        .collect()
 }
 
 /// Hora de mandar sinal? Sempre que a vigia muda (ligou ou desligou, ou ainda não foi
@@ -95,11 +242,16 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
         let mut ultima_conferida: Option<u64> = None;
         let mut contado: Option<bool> = None;
         let mut emitido = EstadoAlertas::default();
+        // Última imagem de cada janela vigiada: a janela que fechou ainda tem o seu print.
+        let mut ultimos: HashMap<isize, Quadro> = HashMap::new();
+        let mut frases = Frases::carregar();
+        let mut ultima_lista: Option<u64> = None;
+        let mut fila_espera: Option<u64> = None;
         loop {
             let agora = inicio.elapsed().as_millis() as u64;
-            let (al, filtro, nome, num_hp) = {
+            let (al, filtro, nome, num_hp, cal) = {
                 let c = cfg.lock().unwrap();
-                (c.alertas.clone(), c.janela.clone(), nome_do_pc(&c), c.numero_hp.clone())
+                (c.alertas.clone(), c.janela.clone(), nome_do_pc(&c), c.numero_hp.clone(), c.calibracoes.clone())
             };
             let mut st = a.estado.lock().map(|s| s.clone()).unwrap_or_default();
             st.ligado = al.ligado;
@@ -123,14 +275,40 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
             }
 
             if al.ligado {
-                let vistos = janelas_mu::listar(&filtro, num_hp.as_ref());
-                for ev in vigia.passo(agora, &vistos, janelas_mu::existe, al.minutos_parada) {
-                    fila.por(evento_para_json(&ev));
-                }
+                let (vistos, quadros) = janelas_mu::listar(&filtro, num_hp.as_ref(), &cal);
+                let antes = vigia.estado();
+                let eventos = vigia.passo(agora, &vistos, janelas_mu::existe, al.minutos_parada);
                 st.janelas = vigia.estado();
+                let meus: Vec<String> = vistos.iter().filter_map(|v| personagem_do_titulo(&v.titulo)).collect();
+                for (h, q) in &quadros {
+                    frases.ler(agora, *h, ocr::ler_kills(q), &meus);
+                }
+                frases.salvar();
+                ultimos.extend(quadros);
+                for ev in eventos {
+                    let nome = nome_e_pasta(&ev).0;
+                    let hwnd = antes.iter().chain(&st.janelas).find(|j| j.nome == nome).map(|j| j.hwnd);
+                    let info = match (&ev, hwnd) {
+                        (EventoVigia::Morreu { .. }, Some(h)) => {
+                            let titulo = vistos.iter().find(|v| v.hwnd == h).map_or("", |v| v.titulo.as_str());
+                            let personagem = personagem_do_titulo(titulo).unwrap_or_else(|| nome.to_string());
+                            Some(InfoMorte { causa: frases.causa(h, &personagem), personagem, mapa: mapa_do_titulo(titulo) })
+                        }
+                        _ => None,
+                    };
+                    // Morte para boss ou mob de evento: só fica no relatório, sem print nem Telegram.
+                    if let Some(i @ InfoMorte { causa: Causa::Mob(m), .. }) = &info {
+                        let (base, hora) = (prints::pasta(), prints::agora());
+                        let _ = prints::anotar_morte(&base, &hora, nome, std::path::Path::new(""), &[&i.personagem, "mob", m, i.mapa.as_deref().unwrap_or("")]);
+                        continue;
+                    }
+                    fila.por(registrar(&ev, hwnd.and_then(|h| ultimos.get(&h)), info.as_ref()));
+                }
+                ultimos.retain(|h, _| st.janelas.iter().any(|j| j.hwnd == *h));
             } else {
                 vigia = Vigia::new();
                 st.janelas = vec![];
+                ultimos.clear();
             }
 
             if cadastrado {
@@ -151,12 +329,39 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
                 if al.ligado && ultima_conferida.map_or(true, |t| agora - t >= intervalo) {
                     ultima_conferida = Some(agora);
                     match nuvem.eu() {
-                        Ok(eu) => st.telegram_ligado = Some(eu.telegram_ligado),
+                        Ok(eu) => {
+                            st.telegram_ligado = Some(eu.telegram_ligado);
+                            if eu.print_pedido {
+                                for v in pedido_de_print(&st.janelas, &ultimos) {
+                                    fila.por(v);
+                                }
+                            }
+                        }
                         Err(e) if e == "nao_autorizado" => cadastrado = false,
                         Err(_) => {}
                     }
                 }
-                fila.esvaziar(|v| nuvem.evento(v));
+                if ultima_lista.map_or(true, |t| agora - t >= MOBS_EVENTO_MS) {
+                    // Hora guardada antes: sem internet não tenta de novo a cada passo (10 s cada).
+                    ultima_lista = Some(agora);
+                    if let Ok(nomes) = nuvem.mobs_evento() {
+                        if !nomes.is_empty() && nomes != frases.banco.eventos {
+                            frases.banco.eventos = nomes;
+                            frases.mudou = true;
+                            frases.salvar();
+                        }
+                    }
+                }
+                // Depois de uma falha, espera antes de tentar de novo: cada envio pode levar até 40 s.
+                if fila_espera.map_or(true, |t| agora >= t) {
+                    let mut falhou = false;
+                    fila.esvaziar(|v| {
+                        let r = nuvem.evento(v);
+                        falhou |= r == Resultado::TentarDepois;
+                        r
+                    });
+                    fila_espera = falhou.then_some(agora + FILA_DE_NOVO_MS);
+                }
             }
             st.pendentes = fila.len();
 
@@ -175,6 +380,7 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use mu_macro_core::matador::achar_kills;
 
     #[test]
     fn desligar_a_vigia_avisa_o_servidor_na_hora() {
@@ -192,16 +398,50 @@ mod testes {
     #[test]
     fn evento_vira_json_do_servidor() {
         assert_eq!(
-            evento_para_json(&EventoVigia::JanelaFechada { nome: "MU 1".into() }),
+            evento_para_json(&EventoVigia::JanelaFechada { nome: "MU 1".into() }, None),
             json!({ "tipo": "janela_fechada", "janela": "MU 1" })
         );
         assert_eq!(
-            evento_para_json(&EventoVigia::TelaParada { nome: "MU 2".into(), minutos: 3 }),
+            evento_para_json(&EventoVigia::TelaParada { nome: "MU 2".into(), minutos: 3 }, Some(&[])),
             json!({ "tipo": "tela_parada", "janela": "MU 2", "minutos": 3 })
         );
         assert_eq!(
-            evento_para_json(&EventoVigia::Morreu { nome: "MU 3".into() }),
-            json!({ "tipo": "morreu", "janela": "MU 3" })
+            evento_para_json(&EventoVigia::Morreu { nome: "MU 3".into() }, Some(&[1, 2, 3])),
+            json!({ "tipo": "morreu", "janela": "MU 3", "foto": "AQID" })
         );
+    }
+
+    #[test]
+    fn morte_leva_quem_matou_para_o_servidor() {
+        let mut f = Frases { banco: Banco::novo(), recentes: vec![], mudou: false };
+        let meus = vec!["KamiK".to_string()];
+        let linhas = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        f.ler(0, 1, achar_kills(&linhas(&["xyter KILLED Hydra"])), &meus);
+        f.ler(2_000, 2, achar_kills(&linhas(&["xyter KILLED Hydra"])), &meus); // mesma frase na outra janela
+        assert_eq!(f.banco.mobs.get("Hydra"), Some(&2), "Hydra começa com 1 e conta uma vez só");
+        assert_eq!(f.causa(1, "KamiK"), Causa::Spot);
+        f.ler(4_000, 1, achar_kills(&linhas(&["XiTeR. KILLED BKamiK.."])), &meus);
+        assert_eq!(f.causa(1, "KamiK"), Causa::Player("XiTeR".into()));
+        assert_eq!(f.causa(2, "KamiK"), Causa::Spot, "a frase de outra janela não conta");
+        f.ler(4_000 + FRASE_MS, 1, vec![], &meus);
+        assert_eq!(f.causa(1, "KamiK"), Causa::Spot, "frase velha já não explica a morte");
+
+        let info = InfoMorte { personagem: "KamiK".into(), causa: Causa::Player("XiTeR".into()), mapa: Some("Kanturu".into()) };
+        let mut v = evento_para_json(&EventoVigia::Morreu { nome: "MU 1".into() }, None);
+        info.por_no_json(&mut v);
+        assert_eq!(v, json!({ "tipo": "morreu", "janela": "MU 1", "personagem": "KamiK", "causa": "player", "matador": "XiTeR", "mapa": "Kanturu" }));
+    }
+
+    #[test]
+    fn print_pedido_manda_cada_janela() {
+        use mu_macro_core::vigia::SituacaoJanela;
+        let j = |hwnd: isize, nome: &str| EstadoJanela { hwnd, nome: nome.into(), situacao: SituacaoJanela::Ok, hp: None };
+        let mut ultimos = HashMap::new();
+        ultimos.insert(1, Quadro { w: 8, h: 8, bgra: vec![200; 256] });
+        let v = pedido_de_print(&[j(1, "MU 1"), j(2, "MU 2")], &ultimos);
+        assert_eq!(v.len(), 2);
+        assert!(v[0]["foto"].as_str().is_some_and(|f| f.len() > 100));
+        assert_eq!(v[1], json!({ "tipo": "print", "janela": "MU 2" }));
+        assert_eq!(pedido_de_print(&[], &ultimos), vec![json!({ "tipo": "print" })]);
     }
 }

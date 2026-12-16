@@ -85,6 +85,7 @@ export class BancoD1 implements Banco {
     const marcas = ids.map(() => "?").join(", ");
     await this.db.batch([
       this.db.prepare(`DELETE FROM codigos WHERE pc_id IN (${marcas})`).bind(...ids),
+      this.db.prepare(`DELETE FROM pedidos_print WHERE pc_id IN (${marcas})`).bind(...ids),
       this.db.prepare(`DELETE FROM pcs WHERE id IN (${marcas})`).bind(...ids),
     ]);
     return ids.length;
@@ -103,6 +104,22 @@ export class BancoD1 implements Banco {
     if (!l || Number(l.expira) < agora) return null;
     return String(l.pc_id);
   }
+
+  async pedirPrint(pcIds: string[], agora: number): Promise<void> {
+    if (pcIds.length === 0) return;
+    await this.db.batch(pcIds.map((id) =>
+      this.db.prepare("INSERT OR REPLACE INTO pedidos_print (pc_id, pedido) VALUES (?, ?)").bind(id, agora)));
+  }
+
+  async usarPedidoPrint(pcId: string): Promise<boolean> {
+    const l = await this.db.prepare("DELETE FROM pedidos_print WHERE pc_id = ? RETURNING pc_id").bind(pcId).first<Linha>();
+    return l !== null;
+  }
+
+  async mobsEvento(): Promise<string[]> {
+    const r = await this.db.prepare("SELECT nome FROM mobs_evento ORDER BY nome").all<{ nome: string }>();
+    return r.results.map((l) => l.nome);
+  }
 }
 
 export class TelegramApi implements Telegram {
@@ -115,6 +132,18 @@ export class TelegramApi implements Telegram {
       body: JSON.stringify({ chat_id: chat, text: texto }),
     });
     if (!r.ok) console.log(`telegram respondeu ${r.status}`);
+  }
+
+  async enviarFoto(chat: number, foto: Uint8Array, legenda: string): Promise<void> {
+    const f = new FormData();
+    f.append("chat_id", String(chat));
+    f.append("caption", legenda.slice(0, 1000));
+    f.append("photo", new Blob([foto], { type: "image/jpeg" }), "print.jpg");
+    const r = await fetch(`https://api.telegram.org/bot${this.token}/sendPhoto`, { method: "POST", body: f });
+    if (!r.ok) {
+      console.log(`telegram recusou a foto: ${r.status}`);
+      await this.enviar(chat, `${legenda}\n(o print não foi enviado)`);
+    }
   }
 }
 
