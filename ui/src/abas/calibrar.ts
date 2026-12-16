@@ -18,7 +18,7 @@ export function calibrar(cfg: Config, redesenhar: () => void): HTMLElement {
   const instrucao = el("p", { class: "dica" });
   const area = el("div", { class: "print" });
   const valor = el("input", { type: "text", inputMode: "numeric", placeholder: "ex.: 1545" });
-  const linhaValor = el("div", { class: "linha" });
+  const linhaValor = el("div", { class: "linha", style: "align-items:center" });
 
   const regiaoMarcada = (): Regiao => [
     Math.min(cantos[0][0], cantos[1][0]), Math.min(cantos[0][1], cantos[1][1]),
@@ -71,8 +71,8 @@ export function calibrar(cfg: Config, redesenhar: () => void): HTMLElement {
       if (cantos.length < 2) {
         instrucao.textContent = `Número ${qual}: arraste um retângulo bem justo em volta do número.`;
       } else {
-        instrucao.textContent = "Confira na prévia se o número inteiro está dentro e sem sobra de fundo. Digite o valor e clique em Aprender (ou arraste de novo).";
-        linhaValor.append(previa(img), valor, el("button", { class: "principal", onclick: aprender }, "Aprender"), el("button", { onclick: () => { modoNumero = null; cantos = []; atualizar(); } }, "Cancelar"));
+        instrucao.textContent = "Na lupa abaixo, arraste de novo para ajustar o retângulo bem justo no número. Depois digite o valor e clique em Aprender.";
+        linhaValor.append(lupa(img), valor, el("button", { class: "principal", onclick: aprender }, "Aprender"), el("button", { onclick: () => { modoNumero = null; cantos = []; atualizar(); } }, "Cancelar"));
         valor.focus();
       }
       return;
@@ -114,19 +114,55 @@ export function calibrar(cfg: Config, redesenhar: () => void): HTMLElement {
     });
   };
 
-  // O recorte marcado, ampliado 4x, para conferir se o número coube inteiro.
-  const previa = (img: HTMLImageElement): HTMLCanvasElement => {
-    const [x0, y0, x1, y1] = regiaoMarcada();
-    const c = el("canvas", { style: "image-rendering:pixelated;border:1px solid #e5484d;max-width:100%" });
-    // O tamanho real da imagem só existe depois que ela carrega.
-    const desenhar = () => {
-      const sx = x0 * img.naturalWidth, sy = y0 * img.naturalHeight;
-      const sw = Math.max(1, (x1 - x0) * img.naturalWidth), sh = Math.max(1, (y1 - y0) * img.naturalHeight);
-      c.width = Math.round(sw * 4); c.height = Math.round(sh * 4);
-      const g = c.getContext("2d")!; g.imageSmoothingEnabled = false; g.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  // Lupa: a vizinhança do retângulo, ampliada, onde se arrasta de novo para o ajuste fino.
+  const lupa = (img: HTMLImageElement): HTMLElement => {
+    const c = el("canvas", { style: "image-rendering:pixelated;border:1px solid var(--borda);cursor:crosshair;display:block;max-width:100%;touch-action:none" });
+    const caixa = el("div", { style: "flex-basis:100%" }, c);
+    let box = [0, 0, 1, 1]; // x, y, largura, altura em pixels do print
+    const desenhar = (sel: number[]) => {
+      const g = c.getContext("2d")!;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(img, box[0], box[1], box[2], box[3], 0, 0, c.width, c.height);
+      const k = c.width / box[2];
+      g.strokeStyle = "#e5484d"; g.lineWidth = 2;
+      g.strokeRect((sel[0] - box[0]) * k, (sel[1] - box[1]) * k, (sel[2] - sel[0]) * k, (sel[3] - sel[1]) * k);
     };
-    if (img.complete && img.naturalWidth) desenhar(); else img.addEventListener("load", desenhar);
-    return c;
+    // O tamanho real da imagem só existe depois que ela carrega.
+    const iniciar = () => {
+      const W = img.naturalWidth, H = img.naturalHeight;
+      const [x0, y0, x1, y1] = regiaoMarcada().map((v, i) => v * (i % 2 ? H : W));
+      const pw = Math.max(20, x1 - x0), ph = Math.max(10, y1 - y0);
+      const bx0 = Math.max(0, x0 - pw), by0 = Math.max(0, y0 - ph * 2);
+      box = [bx0, by0, Math.min(W, x1 + pw) - bx0, Math.min(H, y1 + ph * 2) - by0];
+      const k = Math.min(12, 560 / box[2]);
+      c.width = Math.round(box[2] * k); c.height = Math.round(box[3] * k);
+      desenhar([x0, y0, x1, y1]);
+    };
+    if (img.complete && img.naturalWidth) iniciar(); else img.addEventListener("load", iniciar);
+
+    const ponto = (ev: PointerEvent): [number, number] => {
+      const r = c.getBoundingClientRect();
+      const x = box[0] + Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * box[2];
+      const y = box[1] + Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) * box[3];
+      return [x, y];
+    };
+    let inicio: [number, number] | null = null;
+    c.addEventListener("pointerdown", (ev) => { inicio = ponto(ev); c.setPointerCapture(ev.pointerId); ev.preventDefault(); });
+    c.addEventListener("pointermove", (ev) => {
+      if (!inicio) return;
+      const p = ponto(ev);
+      desenhar([Math.min(inicio[0], p[0]), Math.min(inicio[1], p[1]), Math.max(inicio[0], p[0]), Math.max(inicio[1], p[1])]);
+    });
+    c.addEventListener("pointerup", (ev) => {
+      if (!inicio) return;
+      const p = ponto(ev), a = inicio;
+      inicio = null;
+      if (Math.abs(a[0] - p[0]) < 2 || Math.abs(a[1] - p[1]) < 2) { iniciar(); return; }
+      const W = img.naturalWidth, H = img.naturalHeight;
+      cantos = [[a[0] / W, a[1] / H], [p[0] / W, p[1] / H]];
+      atualizar();
+    });
+    return caixa;
   };
 
   const clicar = (ev: MouseEvent, img: HTMLImageElement) => {
