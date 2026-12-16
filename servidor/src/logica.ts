@@ -115,8 +115,76 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
     });
     return json({ id, chave }, 201);
   }
+  if (req.method === "POST" && rota === "/telegram") return webhookTelegram(req, d);
   if (rota === "/pcs/eu" || rota === "/pcs/codigo" || rota === "/sinal" || rota === "/eventos") {
     return rotasDoPc(req, d, rota);
   }
   return json({ erro: "nao_encontrado" }, 404);
+}
+
+const AJUDA = "Este é o bot de alertas do MU Macro.\n" +
+  "Para ligar um PC, abra o MU Macro, vá na aba Alertas e aperte \"Ligar meu Telegram\".\n" +
+  "/status mostra seus PCs\n/desligar para de mandar alertas aqui\n/apagar apaga tudo o que está guardado sobre você";
+
+const pcs = (n: number) => (n === 1 ? "1 PC" : `${n} PCs`);
+
+async function comandoDoBot(d: Deps, chat: number, texto: string): Promise<string> {
+  const [comando, arg] = texto.trim().split(/\s+/, 2);
+  switch (comando.split("@")[0].toLowerCase()) {
+    case "/start": {
+      if (!arg) return AJUDA;
+      const pcId = await d.banco.usarCodigo(arg.toUpperCase(), d.agora());
+      const pc = pcId ? await d.banco.pcPorId(pcId) : null;
+      if (!pc) return "Esse código não vale mais. Gere outro no MU Macro, na aba Alertas.";
+      await d.banco.atualizarPc(pc.id, { chat_id: chat, avisado_offline: false });
+      return `Pronto! "${pc.nome}" vai te avisar aqui.`;
+    }
+    case "/status": {
+      const lista = await d.banco.pcsDoChat(chat);
+      if (lista.length === 0) return "Nenhum PC está ligado a este chat.";
+      const linhas = lista.map((pc) => {
+        const sinal = pc.ultimo_sinal === null
+          ? "ainda sem sinal"
+          : `último sinal há ${Math.floor((d.agora() - pc.ultimo_sinal) / 60_000)} min`;
+        const janelas = pc.janelas === 1 ? "1 janela" : `${pc.janelas} janelas`;
+        return `• ${pc.nome}: ${sinal}, ${janelas}, vigia ${pc.vigia_ligada ? "ligada" : "desligada"}`;
+      });
+      return `Seus PCs:\n${linhas.join("\n")}`;
+    }
+    case "/desligar": {
+      const lista = await d.banco.pcsDoChat(chat);
+      if (lista.length === 0) return "Nenhum PC está ligado a este chat.";
+      for (const pc of lista) await d.banco.atualizarPc(pc.id, { chat_id: null });
+      return `Pronto, ${pcs(lista.length)} ${lista.length === 1 ? "não vai" : "não vão"} mais te avisar aqui.`;
+    }
+    case "/apagar": {
+      const n = await d.banco.apagarPcsDoChat(chat);
+      if (n === 0) return "Nenhum PC está ligado a este chat.";
+      return `Apaguei ${pcs(n)} e tudo o que estava guardado ${n === 1 ? "dele" : "deles"}.`;
+    }
+    default:
+      return AJUDA;
+  }
+}
+
+async function webhookTelegram(req: Request, d: Deps): Promise<Response> {
+  const segredo = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
+  if (!d.segredoWebhook || segredo !== d.segredoWebhook) return naoAutorizado();
+  const corpo = await lerJson(req);
+  const msg = corpo.message as { chat?: { id?: unknown }; text?: unknown } | undefined;
+  const chat = msg?.chat?.id;
+  if (typeof chat === "number" && typeof msg?.text === "string") {
+    await d.tg.enviar(chat, await comandoDoBot(d, chat, msg.text));
+  }
+  return vazio(200);
+}
+
+/** Tarefa periódica: avisa uma vez quando um PC com vigia ligada para de dar sinal. */
+export async function verificarSemSinal(d: Deps): Promise<number> {
+  const lista = await d.banco.pcsSemSinal(d.agora() - SEM_SINAL_MS);
+  for (const pc of lista) {
+    await d.banco.atualizarPc(pc.id, { avisado_offline: true });
+    await mandarAviso(d, pc, `⚠️ ${pc.nome} parou de dar sinal (MU Macro fechado, PC desligado ou sem internet).`);
+  }
+  return lista.length;
 }
