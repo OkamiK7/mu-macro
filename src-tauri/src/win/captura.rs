@@ -54,18 +54,22 @@ pub fn png(q: &Quadro) -> Vec<u8> {
 }
 
 #[cfg(not(windows))]
-pub fn capturar(_info: &InfoJanela) -> Option<Quadro> {
+pub fn capturar(_info: &InfoJanela, _ret: (u32, u32, u32, u32)) -> Option<Quadro> {
     None
 }
 
-/// Copia da tela o retângulo da área cliente (o MU está na frente, então o que está na tela é ele).
+/// Copia da tela um retângulo `ret` (x, y, largura, altura) da área cliente do MU.
+/// O MU está na frente, então o que está na tela é ele.
 #[cfg(windows)]
-pub fn capturar(info: &InfoJanela) -> Option<Quadro> {
+pub fn capturar(info: &InfoJanela, ret: (u32, u32, u32, u32)) -> Option<Quadro> {
     use windows::Win32::Graphics::Gdi::*;
-    let (x, y, w, h) = info.cliente;
+    let (cx, cy, cw, ch) = info.cliente;
+    let (rx, ry) = (ret.0.min(cw), ret.1.min(ch));
+    let (w, h) = (ret.2.min(cw - rx), ret.3.min(ch - ry));
     if w == 0 || h == 0 {
         return None;
     }
+    let (x, y) = (cx + rx as i32, cy + ry as i32);
     unsafe {
         let tela = GetDC(None);
         let mem = CreateCompatibleDC(tela);

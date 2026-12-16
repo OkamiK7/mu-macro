@@ -65,12 +65,16 @@ mod sistema {
             let n = GetWindowTextW(hwnd, &mut buf);
             let titulo = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
             let exe = nome_exe(pid).unwrap_or_default();
+            // Os dois cantos passam por ClientToScreen: assim origem e tamanho ficam em pixels
+            // reais mesmo quando o MU não entende escala do Windows (125%, 150%).
             let mut r = RECT::default();
             GetClientRect(hwnd, &mut r).ok()?;
-            let mut p = POINT { x: 0, y: 0 };
+            let mut p = POINT { x: r.left, y: r.top };
+            let mut q = POINT { x: r.right, y: r.bottom };
             let _ = ClientToScreen(hwnd, &mut p);
-            let w = (r.right - r.left).max(0) as u32;
-            let h = (r.bottom - r.top).max(0) as u32;
+            let _ = ClientToScreen(hwnd, &mut q);
+            let w = (q.x - p.x).max(0) as u32;
+            let h = (q.y - p.y).max(0) as u32;
             Some(InfoJanela { hwnd: hwnd.0 as isize, pid, exe, titulo, cliente: (p.x, p.y, w, h) })
         }
     }

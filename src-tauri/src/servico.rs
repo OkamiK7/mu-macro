@@ -14,6 +14,8 @@ use tauri::{AppHandle, Emitter};
 const PASSO_MS: u64 = 10;
 const LEITURA_MS: u64 = 50;
 const EMITIR_MS: u64 = 250;
+/// De quanto em quanto tempo guardar um print inteiro do MU para a tela de calibração.
+const PRINT_MS: u64 = 1500;
 
 /// `%APPDATA%\MU Macro\config.json`
 pub fn caminho_config() -> PathBuf {
@@ -38,14 +40,34 @@ pub struct Servico {
 }
 
 /// Lê HP, SD e Mana das barras calibradas para o tamanho do quadro.
-pub fn niveis_de(q: &Quadro, cal: Option<&Calibracao>) -> Niveis {
+/// Retângulo (x, y, largura, altura), dentro da área cliente, que cobre todas as barras
+/// calibradas com 1 px de folga para a média 3x3. Assim só esse pedaço é copiado da tela.
+pub fn recorte_das_barras(cal: &Calibracao, w: u32, h: u32) -> Option<(u32, u32, u32, u32)> {
+    let pts: Vec<(u32, u32)> = cal.barras.iter().flat_map(|b| pontos_barra(b, w, h)).collect();
+    let x0 = pts.iter().map(|p| p.0).min()?.saturating_sub(1);
+    let y0 = pts.iter().map(|p| p.1).min()?.saturating_sub(1);
+    let x1 = (pts.iter().map(|p| p.0).max()? + 1).min(w.saturating_sub(1));
+    let y1 = (pts.iter().map(|p| p.1).max()? + 1).min(h.saturating_sub(1));
+    Some((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+}
+
+/// Lê HP, SD e Mana. `q` é um pedaço da área cliente que começa em `origem`; `tam` é o
+/// tamanho da área cliente inteira, que escolhe a calibração.
+pub fn niveis_de(q: &Quadro, origem: (u32, u32), tam: (u32, u32), cal: Option<&Calibracao>) -> Niveis {
     let mut n = Niveis::default();
     let Some(cal) = cal else { return n };
-    if cal.largura != q.w || cal.altura != q.h {
+    if cal.largura != tam.0 || cal.altura != tam.1 {
         return n;
     }
     for b in &cal.barras {
-        let v = nivel(&captura::amostrar(q, &pontos_barra(b, q.w, q.h)));
+        let pts: Option<Vec<(u32, u32)>> = pontos_barra(b, tam.0, tam.1)
+            .into_iter()
+            .map(|(x, y)| {
+                let (x, y) = (x.checked_sub(origem.0)?, y.checked_sub(origem.1)?);
+                (x < q.w && y < q.h).then_some((x, y))
+            })
+            .collect();
+        let v = pts.and_then(|p| nivel(&captura::amostrar(q, &p)));
         match b.recurso {
             Recurso::Hp => n.hp = v,
             Recurso::Sd => n.sd = v,
@@ -65,6 +87,7 @@ pub fn iniciar(app: AppHandle, s: Servico) {
         let mut niveis = Niveis::default();
         let mut ultima_leitura = 0u64;
         let mut ultimo_emitido = 0u64;
+        let mut ultimo_print = 0u64;
         let mut admin_cache: Option<(u32, bool)> = None;
         let mut perfil_antes: Option<usize> = None;
         loop {
@@ -75,21 +98,25 @@ pub fn iniciar(app: AppHandle, s: Servico) {
             let mu = janela::da_frente().filter(|j| janela::eh_mu(j, &filtro));
 
             if let Some(j) = &mu {
+                let (_, _, cw, ch) = j.cliente;
                 if agora.saturating_sub(ultima_leitura) >= LEITURA_MS {
                     ultima_leitura = agora;
-                    niveis = match captura::capturar(j) {
-                        Some(q) => {
-                            let n = {
-                                let c = s.cfg.lock().unwrap();
-                                niveis_de(&q, c.calibracao_para(q.w, q.h))
-                            };
-                            if let Ok(mut u) = s.ultimo_quadro.lock() {
-                                *u = Some(q);
-                            }
-                            n
-                        }
+                    let cal = s.cfg.lock().unwrap().calibracao_para(cw, ch).cloned();
+                    niveis = match cal.as_ref().and_then(|c| recorte_das_barras(c, cw, ch)) {
+                        Some(r) => match captura::capturar(j, r) {
+                            Some(q) => niveis_de(&q, (r.0, r.1), (cw, ch), cal.as_ref()),
+                            None => Niveis::default(),
+                        },
                         None => Niveis::default(),
                     };
+                }
+                if agora.saturating_sub(ultimo_print) >= PRINT_MS {
+                    ultimo_print = agora;
+                    if let Some(q) = captura::capturar(j, (0, 0, cw, ch)) {
+                        if let Ok(mut u) = s.ultimo_quadro.lock() {
+                            *u = Some(q);
+                        }
+                    }
                 }
                 if admin_cache.map(|(pid, _)| pid) != Some(j.pid) {
                     let aviso = janela::processo_eh_admin(j.pid) == Some(true) && !janela::eu_sou_admin();
@@ -150,7 +177,7 @@ mod testes {
 
     #[test]
     fn sem_calibracao_nao_le_nada() {
-        assert_eq!(niveis_de(&vermelho(100, 100), None), Niveis::default());
+        assert_eq!(niveis_de(&vermelho(100, 100), (0, 0), (100, 100), None), Niveis::default());
     }
 
     #[test]
@@ -160,9 +187,39 @@ mod testes {
             altura: 100,
             barras: vec![Barra { recurso: Recurso::Hp, topo: (0.5, 0.2), fundo: (0.5, 0.8) }],
         };
-        let n = niveis_de(&vermelho(100, 100), Some(&cal));
+        let n = niveis_de(&vermelho(100, 100), (0, 0), (100, 100), Some(&cal));
         assert_eq!(n.hp, Some(1.0));
         assert_eq!(n.sd, None);
         assert_eq!(n.mana, None);
+    }
+
+    fn cal_hp() -> Calibracao {
+        Calibracao {
+            largura: 100,
+            altura: 100,
+            barras: vec![Barra { recurso: Recurso::Hp, topo: (0.5, 0.2), fundo: (0.5, 0.8) }],
+        }
+    }
+
+    #[test]
+    fn recorte_so_pega_as_barras() {
+        let (x, y, w, h) = recorte_das_barras(&cal_hp(), 100, 100).unwrap();
+        assert!(x <= 50 && x + w > 50, "x={x} w={w}");
+        assert!(y <= 20 && y + h > 80, "y={y} h={h}");
+        assert!(w <= 4 && h <= 66, "w={w} h={h}");
+    }
+
+    #[test]
+    fn le_do_recorte() {
+        let cal = cal_hp();
+        let (x, y, w, h) = recorte_das_barras(&cal, 100, 100).unwrap();
+        let n = niveis_de(&vermelho(w, h), (x, y), (100, 100), Some(&cal));
+        assert_eq!(n.hp, Some(1.0));
+    }
+
+    #[test]
+    fn sem_barras_sem_recorte() {
+        let cal = Calibracao { largura: 100, altura: 100, barras: vec![] };
+        assert_eq!(recorte_das_barras(&cal, 100, 100), None);
     }
 }
