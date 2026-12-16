@@ -22,18 +22,20 @@ pub fn eh_mu(info: &InfoJanela, f: &FiltroJanela) -> bool {
     contem(&info.exe, &f.exe_contem) || contem(&info.titulo, &f.titulo_contem)
 }
 
-/// Regra mais estrita para a vigia, que olha todas as janelas e não só a da frente:
-/// o exe casa como em `eh_mu`; o título precisa ser igual ao filtro ou começar com ele
-/// seguido de algo que não seja letra ("MU", "MU Online", "MU - Servidor"), para não
-/// pegar "Mundo", "Music" ou "MU Macro" por acaso.
+/// Regra mais estrita para a vigia, que olha todas as janelas e não só a da frente.
+/// Se o filtro tem exe e o Windows informou o exe da janela, só o exe decide: assim
+/// "Mu_Rage — Mozilla Firefox" (firefox.exe) não entra. O título só vale quando o exe
+/// é desconhecido ou o filtro não tem exe; aí ele precisa ser igual ao filtro ou começar
+/// com ele seguido de algo que não seja letra ("MU", "MU Online", "MU - Servidor"), para
+/// não pegar "Mundo", "Music" ou "MU Macro" por acaso.
 pub fn eh_mu_vigia(info: &InfoJanela, f: &FiltroJanela) -> bool {
     let titulo = info.titulo.trim().to_lowercase();
     if titulo.starts_with("mu macro") {
         return false;
     }
     let exe = f.exe_contem.trim().to_lowercase();
-    if !exe.is_empty() && info.exe.to_lowercase().contains(&exe) {
-        return true;
+    if !exe.is_empty() && !info.exe.trim().is_empty() {
+        return info.exe.to_lowercase().contains(&exe);
     }
     let filtro = f.titulo_contem.trim().to_lowercase();
     if filtro.is_empty() {
@@ -176,13 +178,26 @@ mod testes {
     fn vigia_nao_pega_outros_programas() {
         let f = FiltroJanela { exe_contem: "main.exe".into(), titulo_contem: "MU".into() };
         assert!(eh_mu_vigia(&info("C:\\MU\\main.exe", "Qualquer"), &f));
-        assert!(eh_mu_vigia(&info("x.exe", "MU"), &f));
-        assert!(eh_mu_vigia(&info("x.exe", "mu online"), &f));
-        assert!(eh_mu_vigia(&info("x.exe", "MU - Last MU"), &f));
+        assert!(eh_mu_vigia(&info("C:\\MU\\Main.exe", "MU LAST PvP - [Valhalla - PvP 01]"), &f));
+        // exe desconhecido: o título decide
+        assert!(eh_mu_vigia(&info("", "MU"), &f));
+        assert!(eh_mu_vigia(&info("", "mu online"), &f));
+        assert!(eh_mu_vigia(&info("", "MU - Last MU"), &f));
+        assert!(!eh_mu_vigia(&info("", "Mundo"), &f));
+        // exe conhecido e diferente: não entra, mesmo com título parecido
+        assert!(!eh_mu_vigia(&info("C:\\Program Files\\Mozilla Firefox\\firefox.exe", "Mu_Rage — Mozilla Firefox"), &f));
+        assert!(!eh_mu_vigia(&info("firefox.exe", "MU - Last MU — Mozilla Firefox"), &f));
+        assert!(!eh_mu_vigia(&info("x.exe", "MU"), &f));
         assert!(!eh_mu_vigia(&info("mu-macro.exe", "MU Macro"), &f));
         assert!(!eh_mu_vigia(&info("chrome.exe", "YouTube Music"), &f));
-        assert!(!eh_mu_vigia(&info("explorer.exe", "Mundo"), &f));
         assert!(!eh_mu_vigia(&info("discord.exe", "#mu-online - Discord"), &f));
+    }
+
+    #[test]
+    fn vigia_sem_exe_no_filtro_usa_o_titulo() {
+        let f = FiltroJanela { exe_contem: "".into(), titulo_contem: "MU".into() };
+        assert!(eh_mu_vigia(&info("x.exe", "MU Online"), &f));
+        assert!(!eh_mu_vigia(&info("x.exe", "Mundo"), &f));
     }
 
     #[test]
