@@ -71,13 +71,13 @@ A lógica (combo, poções, leitura das barras, parada, pausa) fica em `core/` e
 ## Publicar uma versão
 
 Uma vez só:
-1. Crie um repositório **público** no GitHub chamado `mu-macro` e envie este projeto.
+1. O repositório é https://github.com/OkamiK7/mu-macro. Deixe ele **público** em Settings > General > Danger Zone > Change visibility, porque a atualização automática baixa as versões de lá.
 2. Gere a chave de assinatura das atualizações:
    ```
    npx tauri signer generate -w mu-macro.key
    ```
    Guarde o arquivo `mu-macro.key` e a senha num lugar seguro. Sem eles você não consegue mais publicar atualizações para quem já instalou.
-3. No `src-tauri/tauri.conf.json`, troque `COLOQUE_A_CHAVE_PUBLICA` pelo conteúdo de `mu-macro.key.pub` e `SEU_USUARIO` pelo seu usuário do GitHub.
+3. No `src-tauri/tauri.conf.json`, troque `COLOQUE_A_CHAVE_PUBLICA` pelo conteúdo de `mu-macro.key.pub`.
 4. No GitHub, em Settings > Secrets and variables > Actions, crie `TAURI_SIGNING_PRIVATE_KEY` (conteúdo de `mu-macro.key`) e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (a senha).
 
 A cada versão:
