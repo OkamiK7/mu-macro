@@ -1,0 +1,16 @@
+name = "mu-macro-alertas"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+[vars]
+# Nome de usuário do seu bot no Telegram, sem o @.
+BOT_NOME = "COLOQUE_O_NOME_DO_BOT"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "mu-macro"
+# Cole aqui o id que o "npx wrangler d1 create mu-macro" mostrar.
+database_id = "COLOQUE_O_ID_DO_BANCO"
+
+[triggers]
+crons = ["*/5 * * * *"]
