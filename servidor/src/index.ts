@@ -7,6 +7,8 @@ export interface Env {
   TELEGRAM_TOKEN: string;
   SEGREDO_WEBHOOK: string;
   BOT_NOME: string;
+  /** Rate Limiting da Cloudflare para cadastros novos (veja wrangler.toml). */
+  LIMITE_CADASTRO?: { limit(o: { key: string }): Promise<{ success: boolean }> };
 }
 
 type Linha = Record<string, unknown>;
@@ -128,6 +130,7 @@ function deps(env: Env): Deps {
     agora: () => Date.now(),
     botNome: env.BOT_NOME,
     segredoWebhook: env.SEGREDO_WEBHOOK,
+    podeCadastrar: async (ip) => (env.LIMITE_CADASTRO ? (await env.LIMITE_CADASTRO.limit({ key: ip })).success : true),
     aleatorio,
   };
 }

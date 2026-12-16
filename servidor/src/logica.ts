@@ -87,7 +87,13 @@ async function rotasDoPc(req: Request, d: Deps, rota: string): Promise<Response>
     const janelas = Number.isInteger(corpo.janelas) ? Math.max(0, Math.min(1000, corpo.janelas as number)) : 0;
     const vigia_ligada = corpo.vigia_ligada === true;
     const voltou = pc.avisado_offline;
-    await d.banco.atualizarPc(pc.id, { ultimo_sinal: d.agora(), janelas, vigia_ligada, avisado_offline: false });
+    const campos: Partial<Pc> = { ultimo_sinal: d.agora(), janelas, vigia_ligada, avisado_offline: false };
+    const nome = typeof corpo.nome === "string" ? corpo.nome.trim() : "";
+    if (nome.length >= 1 && nome.length <= 40 && nome !== pc.nome) {
+      campos.nome = nome;
+      pc.nome = nome;
+    }
+    await d.banco.atualizarPc(pc.id, campos);
     if (voltou) await mandarAviso(d, pc, `✅ ${pc.nome} voltou a dar sinal.`);
     return vazio(204);
   }
@@ -107,6 +113,9 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
     const corpo = await lerJson(req);
     const nome = typeof corpo.nome === "string" ? corpo.nome.trim() : "";
     if (nome.length < 1 || nome.length > 40) return json({ erro: "nome_invalido" }, 400);
+    if (!(await d.podeCadastrar(req.headers.get("cf-connecting-ip") ?? "sem-ip"))) {
+      return json({ erro: "muitos_cadastros" }, 429);
+    }
     const id = d.aleatorio(9);
     const chave = d.aleatorio(24);
     await d.banco.criarPc({

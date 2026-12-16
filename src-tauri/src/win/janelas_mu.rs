@@ -18,15 +18,16 @@ pub use sistema::*;
 
 #[cfg(windows)]
 mod sistema {
-    use super::super::janela::{eh_mu, nome_exe, InfoJanela};
+    use super::super::janela::{eh_mu_vigia, nome_exe, InfoJanela};
     use mu_macro_core::perfil::FiltroJanela;
-    use mu_macro_core::vigia::{retrato, Visto};
+    use mu_macro_core::vigia::{retrato, Visto, RETRATO_H, RETRATO_W};
     use windows::Win32::Foundation::{BOOL, HWND, LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetClientRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-        IsWindowVisible,
+        EnumWindows, GetClientRect, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow, IsIconic,
+        IsWindow, IsWindowVisible,
     };
 
     /// Pede ao Windows para desenhar até janelas de jogo (DirectX) no bitmap.
@@ -54,13 +55,25 @@ mod sistema {
                 let titulo = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
                 let mut pid = 0u32;
                 GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if pid == GetCurrentProcessId() {
+                    continue;
+                }
                 let exe = nome_exe(pid).unwrap_or_default();
                 let info = InfoJanela { hwnd: hwnd.0 as isize, pid, exe, titulo: titulo.clone(), ..Default::default() };
-                if !eh_mu(&info, f) {
+                if !eh_mu_vigia(&info, f) {
                     continue;
                 }
                 let minimizada = IsIconic(hwnd).as_bool();
-                let retrato = if minimizada { None } else { retratar(hwnd) };
+                // PrintWindow espera a janela responder; num MU travado ("Não respondendo") ele
+                // prenderia a vigia inteira. Janela travada entra com um retrato fixo, e a vigia
+                // avisa "tela parada" depois do tempo escolhido.
+                let retrato = if minimizada {
+                    None
+                } else if IsHungAppWindow(hwnd).as_bool() {
+                    Some(vec![0u8; (RETRATO_W * RETRATO_H) as usize])
+                } else {
+                    retratar(hwnd)
+                };
                 saida.push(Visto { hwnd: hwnd.0 as isize, titulo, minimizada, retrato });
             }
         }

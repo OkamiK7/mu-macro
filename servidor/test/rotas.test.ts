@@ -110,6 +110,27 @@ describe("rotas do PC", () => {
     expect(pc?.avisado_offline).toBe(false);
   });
 
+  it("sinal_muda_o_nome_do_pc", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await tratar(pedido("POST", "/sinal", { janelas: 1, vigia_ligada: true, nome: "PC do quarto" }, auth), d);
+    expect((await d.banco.pcPorId(id))?.nome).toBe("PC do quarto");
+    // Nome vazio ou comprido demais não muda nada.
+    await tratar(pedido("POST", "/sinal", { janelas: 1, vigia_ligada: true, nome: "  " }, auth), d);
+    await tratar(pedido("POST", "/sinal", { janelas: 1, vigia_ligada: true, nome: "x".repeat(41) }, auth), d);
+    await tratar(pedido("POST", "/sinal", { janelas: 1, vigia_ligada: true }, auth), d);
+    expect((await d.banco.pcPorId(id))?.nome).toBe("PC do quarto");
+  });
+
+  it("cadastro_tem_limite_por_endereco", async () => {
+    const d = deps();
+    const vistos: string[] = [];
+    d.podeCadastrar = async (ip) => { vistos.push(ip); return false; };
+    const r = await tratar(pedido("POST", "/pcs", { nome: "PC" }, undefined, { "cf-connecting-ip": "1.2.3.4" }), d);
+    expect(r.status).toBe(429);
+    expect(vistos).toEqual(["1.2.3.4"]);
+  });
+
   it("nome_vazio_recusa", async () => {
     const d = deps();
     expect((await criar(d, "  ")).r.status).toBe(400);

@@ -14,3 +14,12 @@ database_id = "COLOQUE_O_ID_DO_BANCO"
 
 [triggers]
 crons = ["*/5 * * * *"]
+
+# Até 5 cadastros novos por minuto por endereço, para ninguém encher o banco com PCs falsos.
+[[ratelimits]]
+name = "LIMITE_CADASTRO"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

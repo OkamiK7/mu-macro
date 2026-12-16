@@ -57,10 +57,13 @@ pub async fn ligar_telegram(
 ) -> Result<String, String> {
     use tauri_plugin_opener::OpenerExt;
     let nome = crate::alertas::nome_do_pc(&*s.cfg.lock().map_err(|_| "erro interno".to_string())?);
-    let nuvem = a.nuvem.clone();
+    let guardada = a.nuvem.clone();
+    let mut n = guardada.lock().map_err(|_| "erro interno".to_string())?.clone();
     let link = tauri::async_runtime::spawn_blocking(move || {
-        let mut n = nuvem.lock().map_err(|_| "erro interno".to_string())?;
         n.garantir_pc(&nome)?;
+        if let Ok(mut g) = guardada.lock() {
+            *g = n.clone();
+        }
         n.codigo()
     })
     .await
@@ -73,9 +76,8 @@ pub async fn ligar_telegram(
 #[tauri::command]
 pub async fn mandar_teste(a: State<'_, crate::alertas::Alertas>) -> Result<(), String> {
     use crate::nuvem::Resultado;
-    let nuvem = a.nuvem.clone();
+    let n = a.nuvem.lock().map_err(|_| "erro interno".to_string())?.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let n = nuvem.lock().map_err(|_| "erro interno".to_string())?;
         if !n.eu().map(|e| e.telegram_ligado).unwrap_or(false) {
             return Err("Ligue o Telegram primeiro.".to_string());
         }

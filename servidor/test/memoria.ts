@@ -45,6 +45,7 @@ export function deps(): Deps & { banco: BancoMemoria; tg: TelegramMemoria; relog
     relogio,
     botNome: "MuMacroBot",
     segredoWebhook: "segredo",
+    podeCadastrar: async () => true,
     aleatorio: (bytes: number) => (++n).toString(16).padStart(bytes * 2, "0"),
   };
 }

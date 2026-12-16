@@ -38,6 +38,8 @@ export interface Deps {
   agora: () => number;
   botNome: string;
   segredoWebhook: string;
+  /** Limite de cadastros novos por endereço (Rate Limiting da Cloudflare). */
+  podeCadastrar: (ip: string) => Promise<boolean>;
   /** Texto hexadecimal com `bytes` bytes aleatórios. */
   aleatorio: (bytes: number) => string;
 }

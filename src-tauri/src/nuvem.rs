@@ -72,6 +72,7 @@ pub struct Eu {
     pub telegram_ligado: bool,
 }
 
+#[derive(Clone)]
 pub struct Nuvem {
     agente: ureq::Agent,
     base: String,
@@ -101,6 +102,10 @@ impl Nuvem {
     /// O endereço do servidor foi posto na hora de compilar?
     pub fn configurada(&self) -> bool {
         self.base.starts_with("https://")
+    }
+
+    pub fn tem_cadastro(&self) -> bool {
+        self.cred.is_some()
     }
 
     fn auth(&self) -> Option<String> {
@@ -153,9 +158,11 @@ impl Nuvem {
         v["link"].as_str().map(String::from).ok_or_else(|| "Resposta estranha do servidor.".into())
     }
 
-    pub fn sinal(&self, janelas: usize, ligada: bool) -> Resultado {
+    /// Sinal de vida. Leva o nome do PC, para o servidor seguir o nome escolhido na aba.
+    pub fn sinal(&self, janelas: usize, ligada: bool, nome: &str) -> Resultado {
+        let nome: String = nome.trim().chars().take(40).collect();
         match self.pedir("POST", "/sinal") {
-            Some(p) => classificar(p.send_json(serde_json::json!({ "janelas": janelas, "vigia_ligada": ligada }))),
+            Some(p) => classificar(p.send_json(serde_json::json!({ "janelas": janelas, "vigia_ligada": ligada, "nome": nome }))),
             None => Resultado::TentarDepois,
         }
     }
