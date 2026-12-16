@@ -132,3 +132,23 @@ fn limitador_nao_pula_passos() {
     let nomes: Vec<String> = seq.into_iter().map(|a| match a { Acao::Tecla(t) => t, _ => "?".into() }).collect();
     assert_eq!(nomes, vec!["1", "2", "3", "1", "2", "3"]);
 }
+
+#[test]
+fn parada_geral_funciona_fora_da_frente() {
+    let mut c = cfg_pocao();
+    let mut m = Motor::new();
+    m.passo(&mut c, &ent(0, true, vec![desce(Codigo::MouseX1)]));
+    assert!(m.estado().pocoes_ativas);
+    m.passo(&mut c, &ent(10, false, vec![desce(Codigo::Vk(0x7B))]));
+    assert!(!m.estado().pocoes_ativas);
+}
+
+#[test]
+fn parada_geral_funciona_segurando_ctrl() {
+    let mut c = cfg_pocao();
+    let mut m = Motor::new();
+    m.passo(&mut c, &ent(0, true, vec![desce(Codigo::MouseX1)]));
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    m.passo(&mut c, &ent(10, true, vec![Evento::Desceu(Codigo::Vk(0x7B), ctrl)]));
+    assert!(!m.estado().pocoes_ativas);
+}

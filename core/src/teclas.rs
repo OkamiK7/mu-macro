@@ -96,3 +96,12 @@ pub fn casa(g: &Gatilho, codigo: Codigo, mods: Mods) -> bool {
         Codigo::Vk(_) => g.mods == mods,
     }
 }
+
+/// Como `casa`, mas aceita modificadores a mais apertados (para a parada geral funcionar
+/// mesmo segurando Ctrl ou Shift no jogo).
+pub fn casa_ou_mais(g: &Gatilho, codigo: Codigo, mods: Mods) -> bool {
+    if g.codigo != codigo {
+        return false;
+    }
+    (!g.mods.ctrl || mods.ctrl) && (!g.mods.alt || mods.alt) && (!g.mods.shift || mods.shift)
+}

@@ -66,3 +66,31 @@ fn niveis_por_recurso() {
     assert_eq!(n.de(Recurso::Sd), None);
     assert_eq!(Niveis::default().de(Recurso::Mana), None);
 }
+
+const PAINEL: Rgb = (70, 55, 35);
+
+#[test]
+fn painel_por_baixo_da_bola_e_none() {
+    let mut a = vec![PAINEL; 12];
+    a.extend(vec![V; 12]);
+    assert_eq!(nivel(&a), None);
+}
+
+#[test]
+fn painel_cobrindo_a_bola_toda_e_none() {
+    assert_eq!(nivel(&[PAINEL; 24]), None);
+}
+
+#[test]
+fn tooltip_escuro_por_baixo_do_liquido_e_none() {
+    let mut a = vec![ESCURO; 12];
+    a.extend(vec![V; 12]);
+    assert_eq!(nivel(&a), None);
+}
+
+#[test]
+fn um_brilho_no_meio_nao_estraga() {
+    let mut a = vec![V; 24];
+    a[8] = ESCURO;
+    assert!(nivel(&a).unwrap() > 0.9);
+}

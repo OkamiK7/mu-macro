@@ -193,6 +193,27 @@ pub fn validar(cfg: &Config) -> Result<(), String> {
         return Err("Teclas por segundo precisa ser maior que zero.".into());
     }
     for p in &cfg.perfis {
+        let mut teclas: Vec<(&str, &str)> = p
+            .pocoes
+            .regras
+            .iter()
+            .map(|r| (r.tecla.as_str(), "poção"))
+            .collect();
+        for passo in &p.combo.passos {
+            if let Passo::Tecla { tecla, .. } = passo {
+                teclas.push((tecla.as_str(), "combo"));
+            }
+        }
+        for (t, onde) in teclas {
+            if !t.trim().is_empty() && crate::teclas::vk(t).is_none() {
+                return Err(format!(
+                    "Perfil \"{}\": a tecla \"{}\" ({}) não existe. Ex.: 1, Q, F5, Num3.",
+                    p.nome,
+                    t.trim(),
+                    onde
+                ));
+            }
+        }
         let campos = [
             ("combo", &p.combo.gatilho),
             ("poções", &p.pocoes.gatilho),
@@ -220,19 +241,27 @@ pub fn validar(cfg: &Config) -> Result<(), String> {
 }
 
 fn normalizar_gatilho(s: &str) -> Result<String, String> {
-    let g = crate::teclas::parse_gatilho(s)?;
+    let mut g = crate::teclas::parse_gatilho(s)?;
+    // Botão do mouse dispara com qualquer modificador, então "Ctrl+X1" é o mesmo que "X1".
+    if matches!(g.codigo, crate::teclas::Codigo::MouseX1 | crate::teclas::Codigo::MouseX2) {
+        g.mods = Default::default();
+    }
     Ok(format!("{:?}", g))
 }
 
 /// Lê a config. Se não existe, devolve o padrão. Se está quebrada, guarda uma cópia
 /// em `<nome>.quebrado` e devolve o padrão.
 pub fn carregar(caminho: &Path) -> Config {
-    let texto = match fs::read_to_string(caminho) {
-        Ok(t) => t,
+    let bytes = match ler_com_paciencia(caminho) {
+        Ok(b) => b,
         Err(_) => return Config::default(),
     };
-    match serde_json::from_str::<Config>(&texto) {
-        Ok(mut c) => {
+    let sem_bom = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+    let lido = std::str::from_utf8(sem_bom)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Config>(t).ok());
+    match lido {
+        Some(mut c) => {
             if c.perfis.is_empty() {
                 c.perfis.push(Perfil::default());
             }
@@ -241,13 +270,27 @@ pub fn carregar(caminho: &Path) -> Config {
             }
             c
         }
-        Err(_) => {
+        None => {
             let mut bak = caminho.as_os_str().to_owned();
             bak.push(".quebrado");
-            let _ = fs::write(Path::new(&bak), &texto);
+            let _ = fs::write(Path::new(&bak), &bytes);
             Config::default()
         }
     }
+}
+
+/// Lê o arquivo. Se ele existe mas está travado (antivírus, editor), tenta mais algumas vezes.
+fn ler_com_paciencia(caminho: &Path) -> std::io::Result<Vec<u8>> {
+    let mut ultimo = None;
+    for _ in 0..5 {
+        match fs::read(caminho) {
+            Ok(b) => return Ok(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(e),
+            Err(e) => ultimo = Some(e),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    Err(ultimo.unwrap())
 }
 
 /// Salva com escrita segura (arquivo temporário e troca de nome).

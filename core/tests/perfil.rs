@@ -78,3 +78,52 @@ fn calibracao_por_resolucao() {
     assert_eq!(c.calibracao_para(1920, 1080).unwrap().largura, 1920);
     assert!(c.calibracao_para(800, 600).is_none());
 }
+
+#[test]
+fn tecla_de_pocao_invalida_recusa() {
+    let mut c = Config::default();
+    c.perfis[0].pocoes.regras[0].tecla = "F25".into();
+    let e = validar(&c).unwrap_err();
+    assert!(e.contains("F25"), "{e}");
+}
+
+#[test]
+fn tecla_de_combo_invalida_recusa() {
+    let mut c = Config::default();
+    c.perfis[0].combo.passos = vec![Passo::Tecla { tecla: "Numpad3".into(), espera_ms: 100 }];
+    assert!(validar(&c).unwrap_err().contains("Numpad3"));
+}
+
+#[test]
+fn tecla_vazia_pode_salvar() {
+    let mut c = Config::default();
+    c.perfis[0].combo.passos = vec![Passo::Tecla { tecla: "".into(), espera_ms: 100 }];
+    assert!(validar(&c).is_ok());
+}
+
+#[test]
+fn botao_do_mouse_com_ctrl_conta_como_repetido() {
+    let mut c = Config::default();
+    c.perfis[0].combo.gatilho = "Ctrl+X1".into();
+    c.perfis[0].pocoes.gatilho = "X1".into();
+    assert!(validar(&c).unwrap_err().contains("repetido"));
+}
+
+#[test]
+fn arquivo_que_nao_e_utf8_vira_backup() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("config.json");
+    let bytes = b"{\"perfis\":[{\"nome\":\"Padr\xe3o\"}]}".to_vec();
+    fs::write(&p, &bytes).unwrap();
+    let c = carregar(&p);
+    assert_eq!(c.perfis.len(), 1);
+    assert_eq!(fs::read(d.path().join("config.json.quebrado")).unwrap(), bytes);
+}
+
+#[test]
+fn arquivo_com_bom_abre() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("config.json");
+    fs::write(&p, "\u{feff}{\"max_teclas_por_seg\": 7}").unwrap();
+    assert_eq!(carregar(&p).max_teclas_por_seg, 7);
+}

@@ -41,8 +41,10 @@ fn cor_branca(c: Rgb) -> bool {
     mn >= 170 && mx - mn < 45
 }
 
-/// Fração cheia, de 0 a 1. `None` quando não dá para confiar na leitura
-/// (captura preta, muita coisa branca por cima, nada amostrado).
+/// Fração cheia, de 0 a 1. `None` quando não dá para confiar na leitura: captura preta,
+/// muita coisa branca por cima, nada amostrado, painel ou menu cobrindo a bola (cores que
+/// não são líquido nem vidro vazio escuro), ou líquido "flutuando" em cima de uma parte
+/// vazia (o líquido enche de baixo para cima, então isso é algo cobrindo o fundo).
 pub fn nivel(amostras: &[Rgb]) -> Option<f32> {
     if amostras.is_empty() || amostras.iter().all(|&c| faixa(c).0 < 30) {
         return None;
@@ -51,9 +53,29 @@ pub fn nivel(amostras: &[Rgb]) -> Option<f32> {
     if validas.len() * 2 < amostras.len() {
         return None;
     }
-    let vivas = validas.iter().filter(|&&c| cor_viva(c)).count();
+    let estranhas = validas.iter().filter(|&&c| !cor_viva(c) && faixa(c).0 >= 70).count();
+    if estranhas > TOLERANCIA {
+        return None;
+    }
+    let (mut vazias_abaixo, mut suspensas, mut vivas) = (0usize, 0usize, 0usize);
+    for &c in &validas {
+        if cor_viva(c) {
+            vivas += 1;
+            if vazias_abaixo > TOLERANCIA {
+                suspensas += 1;
+            }
+        } else {
+            vazias_abaixo += 1;
+        }
+    }
+    if suspensas > TOLERANCIA {
+        return None;
+    }
     Some(vivas as f32 / validas.len() as f32)
 }
+
+/// Quantas amostras fora do padrão ainda aceitamos (brilho, borda, onda do líquido).
+const TOLERANCIA: usize = 2;
 
 /// `AMOSTRAS` pontos do fundo (índice 0) ao topo, em pixels, presos dentro da imagem.
 pub fn pontos_barra(b: &Barra, w: u32, h: u32) -> Vec<(u32, u32)> {

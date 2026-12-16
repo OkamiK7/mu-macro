@@ -3,7 +3,7 @@ use crate::combo::{Acao, MotorCombo};
 use crate::leitura::Niveis;
 use crate::perfil::Config;
 use crate::pocoes::MotorPocoes;
-use crate::teclas::{casa, parse_gatilho, Codigo, Gatilho, Mods};
+use crate::teclas::{casa, casa_ou_mais, parse_gatilho, Codigo, Gatilho, Mods};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -69,6 +69,17 @@ impl Motor {
         self.perfil_ativo = cfg.perfil_ativo;
         let agora = e.agora_ms;
 
+        // A parada geral vale sempre: com o MU na frente ou não, com Ctrl/Shift apertado ou não.
+        let parar = gat(&cfg.perfil().atalhos.parar_tudo);
+        for ev in &e.eventos {
+            if let Evento::Desceu(c, m) = ev {
+                if parar.as_ref().is_some_and(|g| casa_ou_mais(g, *c, *m)) {
+                    self.combo.parar();
+                    self.pocoes_ativas = false;
+                }
+            }
+        }
+
         if !e.mu_na_frente {
             // Fora do MU: para o combo (precisa novo aperto ao voltar) e não faz nada.
             self.pausado = true;
@@ -107,7 +118,7 @@ impl Motor {
         let modo = p.combo.modo;
         match ev {
             Evento::Desceu(c, m) => {
-                if gat(&p.atalhos.parar_tudo).is_some_and(|g| casa(&g, c, m)) {
+                if gat(&p.atalhos.parar_tudo).is_some_and(|g| casa_ou_mais(&g, c, m)) {
                     self.combo.parar();
                     self.pocoes_ativas = false;
                 } else if gat(&p.atalhos.proximo_perfil).is_some_and(|g| casa(&g, c, m)) {
