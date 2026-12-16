@@ -38,6 +38,18 @@
       "nsis": {
         "installMode": "currentUser"
       }
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "COLOQUE_A_CHAVE_PUBLICA",
+      "endpoints": [
+        "https://github.com/SEU_USUARIO/mu-macro/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

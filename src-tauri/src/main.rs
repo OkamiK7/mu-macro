@@ -14,6 +14,9 @@ fn main() {
     let cfg = mu_macro_core::perfil::carregar(&servico::caminho_config());
     let s = servico::Servico { cfg: std::sync::Arc::new(std::sync::Mutex::new(cfg)), ..Default::default() };
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(s.clone())
         .setup(move |app| {
             servico::iniciar(app.handle().clone(), s);

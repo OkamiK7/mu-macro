@@ -1,6 +1,7 @@
 import "./estilo.css";
 import { Config, EstadoUi, aoMudarEstado, lerConfig, lerEstado } from "./api";
 import { el, mensagem } from "./ui";
+import { procurarAtualizacao } from "./atualizar";
 import { inicio } from "./abas/inicio";
 import { combo } from "./abas/combo";
 import { pocoes } from "./abas/pocoes";
@@ -54,3 +55,4 @@ async function iniciar() {
 }
 
 iniciar();
+procurarAtualizacao();
