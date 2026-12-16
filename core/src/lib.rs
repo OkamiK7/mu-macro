@@ -3,3 +3,4 @@ pub mod perfil;
 pub mod teclas;
 pub mod leitura;
 pub mod pocoes;
+pub mod combo;
