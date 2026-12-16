@@ -45,7 +45,7 @@ Na aba **Poções**, ligue cada barra, diga abaixo de quantos % ela toma a poç�
 Se a barra não puder ser lida (calibração de outra resolução, menu na frente, janela minimizada), nenhuma poção é tomada.
 
 ### 4. Atalhos
-Teclas aceitas: letras, números, `F1` a `F24`, `Num0` a `Num9`, `Space`, `Tab`, `Enter`, `Esc`, setas de navegação e combinações como `Ctrl+F7`. Os botões laterais do mouse são `X1` e `X2`.
+Teclas aceitas: letras, números, `F1` a `F24`, `Num0` a `Num9`, `Space`, `Tab`, `Enter`, `Esc`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown` e combinações como `Ctrl+F7`. Os botões laterais do mouse são `X1` e `X2`.
 
 - **Parada geral:** `F12` por padrão. Para combo e poções na hora.
 - **Próximo perfil:** opcional, na aba Perfis.
