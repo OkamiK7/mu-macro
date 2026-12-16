@@ -1,3 +1,4 @@
 //! Núcleo do MU Macro: toda a lógica de decisão, sem nada do Windows.
 pub mod perfil;
 pub mod teclas;
+pub mod leitura;
