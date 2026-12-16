@@ -1,5 +1,5 @@
 // Ponto de entrada do Worker: liga a lógica ao D1 e à API do Telegram.
-import { tratar, verificarSemSinal } from "./logica";
+import { limparAbandonados, tratar, verificarSemSinal } from "./logica";
 import type { Banco, Deps, Pc, Telegram } from "./tipos";
 
 export interface Env {
@@ -91,6 +91,16 @@ export class BancoD1 implements Banco {
     return ids.length;
   }
 
+  async apagarAbandonados(antesDe: number): Promise<number> {
+    const abandonados = "SELECT id FROM pcs WHERE chat_id IS NULL AND COALESCE(ultimo_sinal, criado) < ?";
+    const r = await this.db.batch([
+      this.db.prepare(`DELETE FROM codigos WHERE pc_id IN (${abandonados})`).bind(antesDe),
+      this.db.prepare(`DELETE FROM pedidos_print WHERE pc_id IN (${abandonados})`).bind(antesDe),
+      this.db.prepare(`DELETE FROM pcs WHERE id IN (${abandonados})`).bind(antesDe),
+    ]);
+    return r[2].meta.changes ?? 0;
+  }
+
   async salvarCodigo(codigo: string, pcId: string, expira: number): Promise<void> {
     await this.db
       .prepare("INSERT OR REPLACE INTO codigos (codigo, pc_id, expira) VALUES (?, ?, ?)")
@@ -169,6 +179,6 @@ export default {
     return tratar(req, deps(env));
   },
   async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(verificarSemSinal(deps(env)).then(() => undefined));
+    ctx.waitUntil(Promise.all([verificarSemSinal(deps(env)), limparAbandonados(deps(env))]).then(() => undefined));
   },
 } satisfies ExportedHandler<Env>;

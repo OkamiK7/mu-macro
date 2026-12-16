@@ -16,6 +16,11 @@ export class BancoMemoria implements Banco {
     return [...this.pcs.values()].filter((p) => p.vigia_ligada && p.chat_id !== null && !p.avisado_offline
       && p.ultimo_sinal !== null && p.ultimo_sinal < antesDe).map((p) => ({ ...p }));
   }
+  async apagarAbandonados(antesDe: number) {
+    let n = 0;
+    for (const [id, p] of this.pcs) if (p.chat_id === null && (p.ultimo_sinal ?? p.criado) < antesDe) { this.pcs.delete(id); n++; }
+    return n;
+  }
   async apagarPcsDoChat(chat: number) {
     let n = 0;
     for (const [id, p] of this.pcs) if (p.chat_id === chat) { this.pcs.delete(id); n++; }
