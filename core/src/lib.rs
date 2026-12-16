@@ -1,0 +1,2 @@
+//! Núcleo do MU Macro: toda a lógica de decisão, sem nada do Windows.
+pub mod perfil;
