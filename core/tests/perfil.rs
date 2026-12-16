@@ -127,3 +127,22 @@ fn arquivo_com_bom_abre() {
     fs::write(&p, "\u{feff}{\"max_teclas_por_seg\": 7}").unwrap();
     assert_eq!(carregar(&p).max_teclas_por_seg, 7);
 }
+
+#[test]
+fn minutos_parada_fora_da_faixa_recusa() {
+    let mut c = mu_macro_core::perfil::Config::default();
+    c.alertas.minutos_parada = 0;
+    assert_eq!(mu_macro_core::perfil::validar(&c).unwrap_err(), "Tela parada: use de 1 a 30 minutos.");
+    c.alertas.minutos_parada = 31;
+    assert!(mu_macro_core::perfil::validar(&c).is_err());
+    c.alertas.minutos_parada = 30;
+    assert!(mu_macro_core::perfil::validar(&c).is_ok());
+}
+
+#[test]
+fn config_antiga_sem_alertas_abre() {
+    let c: mu_macro_core::perfil::Config = serde_json::from_str(r#"{"versao":1,"perfil_ativo":0}"#).unwrap();
+    assert!(!c.alertas.ligado);
+    assert_eq!(c.alertas.minutos_parada, 3);
+    assert_eq!(c.alertas.nome_pc, "");
+}
