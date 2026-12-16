@@ -1,6 +1,30 @@
 # MU Macro
 
-Macro para o MU Online no Windows: combo de habilidades, poções automáticas lendo as barras da tela, perfis por personagem, atalhos nos botões laterais do mouse e uma tecla que para tudo. Feito em Tauri 2 + Rust.
+Macro para o MU Online no Windows: combo de habilidades, poções automáticas lendo as barras da tela, perfis por personagem, atalhos nos botões laterais do mouse e uma tecla que para tudo. Também vigia as janelas do MU e avisa no Telegram, com print, quando uma janela fecha, a tela trava ou o personagem morre. Feito em Tauri 2 + Rust.
+
+**[Baixar a versão mais recente](https://github.com/OkamiK7/mu-macro-versoes/releases/latest)** (Windows 10 e 11, 64 bits). Baixe o arquivo `MU.Macro_x.y.z_x64-setup.exe`.
+
+> **Aviso:** muitos servidores de MU proíbem macro. Leia as regras do seu servidor antes de usar. O uso é por sua conta e risco.
+
+## Como é
+
+Os prints usam dados de exemplo.
+
+**Início:** o que está ligado e as barras lidas da tela.
+
+![Aba Início](docs/prints/inicio.jpg)
+
+**Combo:** a sequência de teclas, cliques e esperas.
+
+![Aba Combo](docs/prints/combo.jpg)
+
+**Poções:** quando tomar cada poção, e qual vem primeiro.
+
+![Aba Poções](docs/prints/pocoes.jpg)
+
+**Alertas:** a vigia das janelas e a ligação com o Telegram.
+
+![Aba Alertas](docs/prints/alertas.jpg)
 
 ## O que ele faz e o que ele não faz
 
@@ -18,7 +42,7 @@ Mesmo assim, muitos servidores proíbem macro. Leia as regras do seu servidor an
 
 ## Instalar
 
-1. Baixe o `MU.Macro_x.y.z_x64-setup.exe` na página de Releases.
+1. Baixe o `MU.Macro_x.y.z_x64-setup.exe` na [página de versões](https://github.com/OkamiK7/mu-macro-versoes/releases/latest).
 2. Instale. Ele instala só para o seu usuário, sem pedir administrador.
 3. Abra o MU Macro. Ao abrir, ele procura versão nova sozinho.
 
@@ -54,17 +78,20 @@ Teclas aceitas: letras, números, `F1` a `F24`, `Num0` a `Num9`, `Space`, `Tab`,
 ### 5. Perfis
 Na aba **Perfis**, crie um perfil por personagem. Cada um tem o seu combo e as suas poções.
 
-### 6. Alertas de desconexão
+### 6. Alertas no Telegram
 Na aba **Alertas**, ligue **Vigiar as janelas do MU** e aperte **Ligar meu Telegram**. O Telegram abre no bot; aperte **Começar** (Start). Depois use **Mandar teste** para conferir.
 
 Você recebe uma mensagem quando:
 - uma janela do MU fecha;
 - a imagem de um MU fica parada pelo tempo escolhido (padrão 3 minutos);
-- este PC para de dar sinal (MU Macro fechado, PC desligado ou sem internet), e outra quando ele volta.
+- este PC para de dar sinal (MU Macro fechado, PC desligado ou sem internet), e outra quando ele volta;
+- o personagem morre. O programa vê o cristal de HP vazio e lê a frase "X KILLED Y" na tela para dizer se foi um player ("foi morto pelo player Fulano em Lorencia") ou os mobs do spot. Mortes para boss ou mob de evento não geram aviso; ficam só no relatório.
+
+Cada aviso chega com o print da janela. Os prints ficam em `Documentos\MU Macro\prints`, e as mortes também vão para `relatorio_mortes.csv`, na mesma pasta.
 
 A vigia olha todas as janelas do MU, mesmo atrás de outras, mas não consegue ler uma janela minimizada. Ela só olha; quem aperta teclas continua sendo o combo, no MU da frente. Os MUs aparecem numerados ("MU 1", "MU 2") na ordem em que foram abertos.
 
-No Telegram, o bot aceita `/status` (seus PCs), `/desligar` (para de avisar neste chat) e `/apagar` (apaga tudo o que está guardado sobre você).
+No Telegram, o bot aceita `/status` (seus PCs), `/print` (print de todas as janelas do MU), `/ligar CÓDIGO` (liga este PC pelo celular, com o código da aba Alertas), `/desligar` (para de avisar neste chat) e `/apagar` (apaga tudo o que está guardado sobre você).
 
 O servidor guarda só o número do seu chat no Telegram, o nome do PC, o horário do último sinal e quantas janelas estão abertas.
 
@@ -72,7 +99,7 @@ As configurações ficam em `%APPDATA%\MU Macro\config.json`, e o cadastro do PC
 
 ## Desenvolver
 
-Precisa de Rust, Node 20 e, no Windows, do WebView2 (já vem no Windows 11).
+Precisa de Rust, Node 24 e, no Windows, do WebView2 (já vem no Windows 11).
 
 ```
 npm install
@@ -85,7 +112,7 @@ A lógica (combo, poções, leitura das barras, parada, pausa) fica em `core/` e
 ## Publicar uma versão
 
 Uma vez só:
-1. O repositório é https://github.com/OkamiK7/mu-macro. Deixe ele **público** em Settings > General > Danger Zone > Change visibility, porque a atualização automática baixa as versões de lá.
+1. As versões são copiadas para o repositório público https://github.com/OkamiK7/mu-macro-versoes, de onde a atualização automática baixa. Crie uma chave do GitHub (fine-grained token) com acesso só a esse repositório e permissão **Contents: Read and write**, e guarde-a no segredo `VERSOES_TOKEN`.
 2. Gere a chave de assinatura das atualizações:
    ```
    npx tauri signer generate -w mu-macro.key
