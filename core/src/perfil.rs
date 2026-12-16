@@ -220,7 +220,8 @@ pub fn validar(cfg: &Config) -> Result<(), String> {
 }
 
 fn normalizar_gatilho(s: &str) -> Result<String, String> {
-    Ok(s.to_ascii_lowercase())
+    let g = crate::teclas::parse_gatilho(s)?;
+    Ok(format!("{:?}", g))
 }
 
 /// Lê a config. Se não existe, devolve o padrão. Se está quebrada, guarda uma cópia
