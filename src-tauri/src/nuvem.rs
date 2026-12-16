@@ -162,6 +162,14 @@ impl Nuvem {
         }
     }
 
+    /// Bosses e mobs de evento do servidor do jogo, guardados na nuvem (tabela mobs_evento).
+    pub fn mobs_evento(&self) -> Result<Vec<String>, String> {
+        let r = self.pedir("GET", "/mobs-evento").ok_or("sem cadastro")?.call().map_err(|e| erro_legivel(&e))?;
+        let v: Value = r.into_json().map_err(|_| "Resposta estranha do servidor.".to_string())?;
+        let nomes = v["nomes"].as_array().ok_or("Resposta estranha do servidor.")?;
+        Ok(nomes.iter().filter_map(|n| n.as_str().map(String::from)).collect())
+    }
+
     /// Link do bot com um código novo, para ligar o Telegram.
     pub fn codigo(&self) -> Result<String, String> {
         let r = self.pedir("POST", "/pcs/codigo").ok_or("sem cadastro")?.call().map_err(|e| erro_legivel(&e))?;

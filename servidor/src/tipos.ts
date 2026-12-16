@@ -30,6 +30,8 @@ export interface Banco {
   pedirPrint(pcIds: string[], agora: number): Promise<void>;
   /** Apaga o pedido de print do PC e diz se havia um. */
   usarPedidoPrint(pcId: string): Promise<boolean>;
+  /** Nomes dos bosses e mobs de evento (tabela mobs_evento). */
+  mobsEvento(): Promise<string[]>;
 }
 
 export interface Telegram {

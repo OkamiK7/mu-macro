@@ -77,8 +77,16 @@ function textoDoEvento(pc: Pc, corpo: Record<string, unknown>): string | null {
       const min = Number.isInteger(corpo.minutos) ? (corpo.minutos as number) : 0;
       return `🟠 ${pc.nome}: a tela do ${janela} está parada há ${min} min.`;
     }
-    case "morreu":
-      return `💀 ${pc.nome}: o personagem do ${janela} morreu.`;
+    case "morreu": {
+      // Versões até a 0.1.2 mandam só a janela; as novas mandam também quem matou.
+      const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 40) : null);
+      const [quem, matador, mapa] = [texto(corpo.personagem), texto(corpo.matador), texto(corpo.mapa)];
+      if (!quem) return `💀 ${pc.nome}: o personagem do ${janela} morreu.`;
+      const onde = mapa ? ` em ${mapa}` : "";
+      if (corpo.causa === "player" && matador) return `💀 ${pc.nome}: ${quem} foi morto pelo player ${matador}${onde}.`;
+      if (corpo.causa === "mob" && matador) return `💀 ${pc.nome}: ${quem} foi morto pelo boss/mob de evento ${matador}${onde}.`;
+      return `💀 ${pc.nome}: ${quem} morreu para os mobs do spot${onde}.`;
+    }
     case "print":
       if (typeof corpo.janela !== "string") return `📸 ${pc.nome}: nenhuma janela do MU aberta.`;
       return typeof corpo.foto === "string" ? `📸 ${pc.nome}: ${janela}` : `📸 ${pc.nome}: ${janela} sem imagem (minimizada?).`;
@@ -93,6 +101,9 @@ async function rotasDoPc(req: Request, d: Deps, rota: string): Promise<Response>
   const pc = await autenticar(req, d);
   if (!pc) return naoAutorizado();
 
+  if (req.method === "GET" && rota === "/mobs-evento") {
+    return json({ nomes: await d.banco.mobsEvento() });
+  }
   if (req.method === "GET" && rota === "/pcs/eu") {
     return json({ nome: pc.nome, telegram_ligado: pc.chat_id !== null, print_pedido: await d.banco.usarPedidoPrint(pc.id) });
   }
@@ -145,7 +156,7 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
     return json({ id, chave }, 201);
   }
   if (req.method === "POST" && rota === "/telegram") return webhookTelegram(req, d);
-  if (rota === "/pcs/eu" || rota === "/pcs/codigo" || rota === "/sinal" || rota === "/eventos") {
+  if (rota === "/pcs/eu" || rota === "/pcs/codigo" || rota === "/sinal" || rota === "/eventos" || rota === "/mobs-evento") {
     return rotasDoPc(req, d, rota);
   }
   return json({ erro: "nao_encontrado" }, 404);

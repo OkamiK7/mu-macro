@@ -74,16 +74,18 @@ pub fn salvar(base: &Path, tipo: &str, janela: &str, hora: &Hora, q: &Quadro) ->
 }
 
 /// Uma linha em `base\relatorio_mortes.csv` (abre no Excel: ponto e vírgula e UTF-8 com BOM).
-pub fn anotar_morte(base: &Path, hora: &Hora, janela: &str, print: &Path) -> std::io::Result<()> {
+/// `extra`: personagem, causa (player, mob ou spot), matador e mapa. As colunas novas vão no fim,
+/// então um relatório antigo continua sendo completado sem perder nada.
+pub fn anotar_morte(base: &Path, hora: &Hora, janela: &str, print: &Path, extra: &[&str; 4]) -> std::io::Result<()> {
     std::fs::create_dir_all(base)?;
     let arq = base.join("relatorio_mortes.csv");
     let novo = !arq.exists();
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(arq)?;
     if novo {
-        f.write_all("\u{feff}data;hora;janela;print\r\n".as_bytes())?;
+        f.write_all("\u{feff}data;hora;janela;print;personagem;causa;matador;mapa\r\n".as_bytes())?;
     }
     let caminho = print.to_string_lossy();
-    let campos = [hora.data.as_str(), hora.hora.as_str(), janela, caminho.as_ref()].map(|c| c.replace(';', ","));
+    let campos = [hora.data.as_str(), hora.hora.as_str(), janela, caminho.as_ref(), extra[0], extra[1], extra[2], extra[3]].map(|c| c.replace(';', ","));
     f.write_all(format!("{}\r\n", campos.join(";")).as_bytes())
 }
 
@@ -112,13 +114,15 @@ mod testes {
         let arq = salvar(&base, "mortes", "MU 1", &h, &q).unwrap();
         assert!(arq.ends_with("prints/mortes/2026-12-16_10-00-00_MU_1.png"));
         assert_eq!(&std::fs::read(&arq).unwrap()[..4], &[0x89, b'P', b'N', b'G']);
-        anotar_morte(&base, &h, "MU; 1", &arq).unwrap();
-        anotar_morte(&base, &h, "MU 2", &arq).unwrap();
+        anotar_morte(&base, &h, "MU; 1", &arq, &["KamiK", "player", "XiTeR", "Kanturu"]).unwrap();
+        anotar_morte(&base, &h, "MU 2", &arq, &["DLordK", "spot", "mobs do spot", ""]).unwrap();
         let csv = std::fs::read_to_string(base.join("relatorio_mortes.csv")).unwrap();
         let linhas: Vec<&str> = csv.lines().collect();
         assert_eq!(linhas.len(), 3);
-        assert_eq!(linhas[0], "\u{feff}data;hora;janela;print");
+        assert_eq!(linhas[0], "\u{feff}data;hora;janela;print;personagem;causa;matador;mapa");
         assert!(linhas[1].starts_with("16/12/2026;10:00:00;MU, 1;"));
+        assert!(linhas[1].ends_with(";KamiK;player;XiTeR;Kanturu"));
+        assert!(linhas[2].ends_with(";DLordK;spot;mobs do spot;"));
         let _ = std::fs::remove_dir_all(&base);
     }
 }

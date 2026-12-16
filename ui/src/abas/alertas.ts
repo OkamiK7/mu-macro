@@ -76,6 +76,8 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
   }, "Mandar teste");
 
   const janelas = estado?.janelas ?? [];
+  // Com o cristal de HP calibrado, a vigia lê o HP em % por ele (veja janelas_mu.rs).
+  const cristal = cfg.calibracoes.some((c) => c.barras.some((b) => b.recurso === "Hp"));
   return el("section", {},
     el("div", { class: "cartao" },
       el("h3", {}, "Vigia de desconexão"),
@@ -105,6 +107,6 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
         : janelas.length === 0
           ? el("p", { class: "dica" }, "Nenhuma janela do MU aberta agora.")
           : el("ul", {}, ...janelas.map((j) => el("li", {}, el("strong", {}, j.nome), ": ", SITUACAO[j.situacao],
-            cfg.numero_hp?.regiao ? ` · HP ${j.hp ?? "sem leitura"}` : ""))),
+            cristal ? ` · HP ${j.hp === null ? "sem leitura" : `${j.hp}%`}` : cfg.numero_hp?.regiao ? ` · HP ${j.hp ?? "sem leitura"}` : ""))),
       el("p", { class: "dica" }, "Janela minimizada não pode ser lida. Deixe o MU aberto, mesmo atrás de outras janelas.")));
 }

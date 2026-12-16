@@ -115,6 +115,11 @@ export class BancoD1 implements Banco {
     const l = await this.db.prepare("DELETE FROM pedidos_print WHERE pc_id = ? RETURNING pc_id").bind(pcId).first<Linha>();
     return l !== null;
   }
+
+  async mobsEvento(): Promise<string[]> {
+    const r = await this.db.prepare("SELECT nome FROM mobs_evento ORDER BY nome").all<{ nome: string }>();
+    return r.results.map((l) => l.nome);
+  }
 }
 
 export class TelegramApi implements Telegram {

@@ -7,3 +7,4 @@ pub mod combo;
 pub mod motor;
 pub mod vigia;
 pub mod numeros;
+pub mod matador;

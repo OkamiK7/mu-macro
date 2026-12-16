@@ -32,6 +32,8 @@ export class BancoMemoria implements Banco {
   }
   async pedirPrint(pcIds: string[]) { for (const id of pcIds) this.pedidos.add(id); }
   async usarPedidoPrint(pcId: string) { return this.pedidos.delete(pcId); }
+  mobs = ["Hydra", "Red Dragon"];
+  async mobsEvento() { return this.mobs; }
 }
 
 export class TelegramMemoria implements Telegram {

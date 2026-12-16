@@ -5,3 +5,4 @@ pub mod entrada;
 pub mod ganchos;
 pub mod janela;
 pub mod janelas_mu;
+pub mod ocr;

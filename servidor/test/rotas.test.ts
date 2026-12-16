@@ -52,6 +52,29 @@ describe("rotas do PC", () => {
     expect(d.tg.enviadas).toEqual([]);
   });
 
+  it("morte_diz_se_foi_player_boss_ou_mob_do_spot", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await ligarTelegram(d, id);
+    const morte = (extra: Record<string, unknown>) => tratar(pedido("POST", "/eventos", { tipo: "morreu", janela: "MU 1", personagem: "KamiK", ...extra }, auth), d);
+    await morte({ causa: "player", matador: "XiTeR", mapa: "Kanturu" });
+    await morte({ causa: "mob", matador: "Hydra" });
+    await morte({ causa: "spot", matador: "mobs do spot", mapa: "Karutan" });
+    expect(d.tg.enviadas.map((m) => m.texto)).toEqual([
+      "💀 PC da sala: KamiK foi morto pelo player XiTeR em Kanturu.",
+      "💀 PC da sala: KamiK foi morto pelo boss/mob de evento Hydra.",
+      "💀 PC da sala: KamiK morreu para os mobs do spot em Karutan.",
+    ]);
+  });
+
+  it("pc_baixa_a_lista_de_bosses_e_mobs_de_evento", async () => {
+    const d = deps();
+    const { auth } = await criar(d);
+    expect((await tratar(pedido("GET", "/mobs-evento"), d)).status).toBe(401);
+    const r = await tratar(pedido("GET", "/mobs-evento", undefined, auth), d);
+    expect(await r.json()).toEqual({ nomes: ["Hydra", "Red Dragon"] });
+  });
+
   it("foto_invalida_vira_so_texto", async () => {
     const d = deps();
     const { auth, id } = await criar(d);

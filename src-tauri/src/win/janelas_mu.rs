@@ -8,12 +8,12 @@ pub type Quadros = HashMap<isize, Quadro>;
 
 #[cfg(not(windows))]
 use mu_macro_core::{
-    perfil::{FiltroJanela, NumeroHp},
+    perfil::{Calibracao, FiltroJanela, NumeroHp},
     vigia::Visto,
 };
 
 #[cfg(not(windows))]
-pub fn listar(_f: &FiltroJanela, _num: Option<&NumeroHp>) -> (Vec<Visto>, Quadros) {
+pub fn listar(_f: &FiltroJanela, _num: Option<&NumeroHp>, _cal: &[Calibracao]) -> (Vec<Visto>, Quadros) {
     (vec![], Quadros::new())
 }
 
@@ -28,7 +28,10 @@ pub use sistema::*;
 #[cfg(windows)]
 mod sistema {
     use super::super::janela::{eh_mu_vigia, nome_exe, InfoJanela};
+    use super::super::captura::amostrar;
     use super::{Quadro, Quadros};
+    use mu_macro_core::leitura::{hp_do_cristal, pontos_barra};
+    use mu_macro_core::perfil::{Calibracao, Recurso};
     use mu_macro_core::numeros::{ler, recortar, Recorte};
     use mu_macro_core::perfil::{FiltroJanela, NumeroHp};
     use mu_macro_core::vigia::{retrato, Visto, RETRATO_H, RETRATO_W};
@@ -41,6 +44,9 @@ mod sistema {
         IsWindow, IsWindowVisible,
     };
 
+    /// Janela do jogo tem pelo menos 800x600; menor que isso é splash do antivírus/anti-hack ou aviso.
+    const MENOR_JANELA: (i32, i32) = (640, 480);
+
     /// Pede ao Windows para desenhar até janelas de jogo (DirectX) no bitmap.
     const PW_RENDERFULLCONTENT: u32 = 2;
 
@@ -50,7 +56,7 @@ mod sistema {
         BOOL(1)
     }
 
-    pub fn listar(f: &FiltroJanela, num: Option<&NumeroHp>) -> (Vec<Visto>, Quadros) {
+    pub fn listar(f: &FiltroJanela, num: Option<&NumeroHp>, cal: &[Calibracao]) -> (Vec<Visto>, Quadros) {
         let mut todas: Vec<HWND> = vec![];
         unsafe {
             let _ = EnumWindows(Some(juntar), LPARAM(&mut todas as *mut _ as isize));
@@ -76,6 +82,13 @@ mod sistema {
                     continue;
                 }
                 let minimizada = IsIconic(hwnd).as_bool();
+                let mut r = RECT::default();
+                if !minimizada
+                    && GetClientRect(hwnd, &mut r).is_ok()
+                    && (r.right - r.left < MENOR_JANELA.0 || r.bottom - r.top < MENOR_JANELA.1)
+                {
+                    continue;
+                }
                 // PrintWindow espera a janela responder; num MU travado ("Não respondendo") ele
                 // prenderia a vigia inteira. Janela travada entra com um retrato fixo, e a vigia
                 // avisa "tela parada" depois do tempo escolhido.
@@ -84,7 +97,7 @@ mod sistema {
                 } else if IsHungAppWindow(hwnd).as_bool() {
                     (Some(vec![0u8; (RETRATO_W * RETRATO_H) as usize]), None)
                 } else {
-                    match retratar(hwnd, num) {
+                    match retratar(hwnd, num, cal) {
                         Some((r, hp, q)) => {
                             quadros.insert(hwnd.0 as isize, q);
                             (Some(r), hp)
@@ -105,7 +118,7 @@ mod sistema {
     /// Desenha a área cliente da janela num bitmap (funciona atrás de outras janelas),
     /// reduz para o retrato cinza da vigia e, com o HP calibrado para esse tamanho, lê o HP.
     /// Devolve também a imagem inteira, para os prints dos alertas.
-    unsafe fn retratar(hwnd: HWND, num: Option<&NumeroHp>) -> Option<(Vec<u8>, Option<u32>, Quadro)> {
+    unsafe fn retratar(hwnd: HWND, num: Option<&NumeroHp>, cal: &[Calibracao]) -> Option<(Vec<u8>, Option<u32>, Quadro)> {
         let mut r = RECT::default();
         GetClientRect(hwnd, &mut r).ok()?;
         let (w, h) = ((r.right - r.left).max(0) as u32, (r.bottom - r.top).max(0) as u32);
@@ -142,11 +155,19 @@ mod sistema {
         if linhas == 0 {
             return None;
         }
-        let hp = num.filter(|n| n.largura == w && n.altura == h).and_then(|n| {
-            let (rec, rw, rh) = recortar(&bgra, w, h, n.regiao?);
-            ler(&Recorte { bgra: &rec, w: rw, h: rh }, &n.digitos)
-        });
-        Some((retrato(&bgra, w, h), hp, Quadro { w, h, bgra }))
+        let q = Quadro { w, h, bgra };
+        let c = cal.iter().find(|c| c.largura == w && c.altura == h);
+        let barra = |r: Recurso| c.and_then(|c| c.barras.iter().find(|b| b.recurso == r));
+        // Com o cristal de HP calibrado, a morte é o cristal vazio (como o MU Alerta antigo);
+        // sem ele, o número do HP lido na tela.
+        let hp = match barra(Recurso::Hp) {
+            Some(b) => hp_do_cristal(&amostrar(&q, &pontos_barra(b, w, h))),
+            None => num.filter(|n| n.largura == w && n.altura == h).and_then(|n| {
+                let (rec, rw, rh) = recortar(&q.bgra, w, h, n.regiao?);
+                ler(&Recorte { bgra: &rec, w: rw, h: rh }, &n.digitos)
+            }),
+        };
+        Some((retrato(&q.bgra, w, h), hp, q))
     }
 }
 
@@ -157,7 +178,7 @@ mod testes {
     #[test]
     fn fora_do_windows_nao_ve_nada() {
         let f = FiltroJanela { exe_contem: "main.exe".into(), titulo_contem: "MU".into() };
-        assert!(listar(&f, None).0.is_empty());
+        assert!(listar(&f, None, &[]).0.is_empty());
         assert!(!existe(1));
     }
 }

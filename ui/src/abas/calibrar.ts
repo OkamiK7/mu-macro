@@ -181,8 +181,11 @@ export function calibrar(cfg: Config, redesenhar: () => void): HTMLElement {
 
   const gravar = async () => {
     if (!print || !barras.length) return mensagem("Marque pelo menos uma barra.", true);
-    cfg.calibracoes = cfg.calibracoes.filter((c) => c.largura !== print!.largura || c.altura !== print!.altura);
-    cfg.calibracoes.push({ largura: print.largura, altura: print.altura, barras });
+    // Barras de recursos que não foram marcados de novo ficam (ex.: o cristal de HP da morte).
+    const mesma = (c: { largura: number; altura: number }) => c.largura === print!.largura && c.altura === print!.altura;
+    const antigas = cfg.calibracoes.find(mesma)?.barras.filter((b) => !barras.some((n) => n.recurso === b.recurso)) ?? [];
+    cfg.calibracoes = cfg.calibracoes.filter((c) => !mesma(c));
+    cfg.calibracoes.push({ largura: print.largura, altura: print.altura, barras: [...antigas, ...barras] });
     if (await salvar(cfg)) redesenhar();
   };
 

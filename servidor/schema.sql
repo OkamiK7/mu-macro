@@ -27,3 +27,18 @@ CREATE TABLE IF NOT EXISTS codigos (
   pc_id TEXT NOT NULL,
   expira INTEGER NOT NULL
 );
+
+-- Bosses e mobs de evento do servidor (dados/mu_last_pvp.sql). A morte para um deles não vira
+-- alerta no Telegram.
+CREATE TABLE IF NOT EXISTS mobs_evento (
+  nome TEXT PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  mapas TEXT NOT NULL
+);
+
+-- Agenda das invasões, horário de Brasília.
+CREATE TABLE IF NOT EXISTS invasoes (
+  horario TEXT NOT NULL,
+  evento TEXT NOT NULL,
+  PRIMARY KEY (horario, evento)
+);

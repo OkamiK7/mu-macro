@@ -74,6 +74,24 @@ pub fn nivel(amostras: &[Rgb]) -> Option<f32> {
     Some(vivas as f32 / validas.len() as f32)
 }
 
+/// HP em % pelo cristal, para a vigia de morte (como o MU Alerta antigo). Diferente de `nivel`,
+/// o vidro vazio cinza conta como vazio. `Some(0)` só quando quase nada tem líquido e pelo menos
+/// 3/4 dos pontos são vidro cinza (na morte a tela escurece, mas o vidro continua cinza);
+/// painel, tooltip ou tela de carregamento por cima dão `None`. Conferido em 191 prints de
+/// morte do MU Alerta e nos prints das contas vivas.
+/// shortcut: HP abaixo de ~8% já parece vazio; se der alarme falso, exigir mais leituras seguidas.
+pub fn hp_do_cristal(hp: &[Rgb]) -> Option<u32> {
+    if hp.is_empty() || hp.iter().all(|&c| faixa(c).0 < 30) {
+        return None;
+    }
+    let vivas = hp.iter().filter(|&&c| cor_viva(c)).count();
+    if vivas > TOLERANCIA {
+        return Some((vivas * 100 / hp.len()) as u32);
+    }
+    let vidro = hp.iter().filter(|&&c| { let (mx, mn) = faixa(c); mx - mn <= 30 && (30..=160).contains(&mx) }).count();
+    (vidro * 4 >= hp.len() * 3).then_some(0)
+}
+
 /// Quantas amostras fora do padrão ainda aceitamos (brilho, borda, onda do líquido).
 const TOLERANCIA: usize = 2;
 

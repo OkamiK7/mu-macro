@@ -94,3 +94,35 @@ fn um_brilho_no_meio_nao_estraga() {
     a[8] = ESCURO;
     assert!(nivel(&a).unwrap() > 0.9);
 }
+
+/// Cores medidas nos prints de morte do MU Alerta antigo: vidro cinza e um resto vermelho no fundo.
+fn cristal_morto() -> Vec<Rgb> {
+    let cinzas = [(21, 21, 21), (101, 100, 98), (39, 39, 38), (48, 47, 45), (66, 66, 66), (141, 141, 138)];
+    let mut v: Vec<Rgb> = (0..24).map(|i| cinzas[i % cinzas.len()]).collect();
+    v[0] = (81, 0, 1);
+    v
+}
+
+#[test]
+fn cristal_vazio_e_morte_mesmo_com_a_tela_escurecida() {
+    assert_eq!(nivel(&cristal_morto()), None, "o nivel do combo não serve: vidro cinza vira 'sem leitura'");
+    assert_eq!(hp_do_cristal(&cristal_morto()), Some(0));
+    // na morte o jogo escurece a tela: vidro avermelhado escuro (print KamiK 13/12 19:41)
+    assert_eq!(hp_do_cristal(&[(58, 36, 34); 24]), Some(0));
+}
+
+#[test]
+fn cristal_com_vida_da_porcentagem() {
+    let mut v = [V; 24];
+    v[23] = (196, 175, 155); // número bege por cima
+    v[22] = (196, 175, 155);
+    assert_eq!(hp_do_cristal(&v), Some(91));
+}
+
+#[test]
+fn tela_preta_ou_algo_por_cima_nao_e_morte() {
+    assert_eq!(hp_do_cristal(&[(0, 0, 0); 24]), None);
+    // painel marrom ou azul do jogo cobrindo o cristal: não pode virar morte
+    assert_ne!(hp_do_cristal(&[(120, 80, 40); 24]), Some(0));
+    assert_ne!(hp_do_cristal(&[(30, 50, 110); 24]), Some(0));
+}
