@@ -133,6 +133,7 @@ export async function tratar(req: Request, d: Deps): Promise<Response> {
 
 const AJUDA = "Este é o bot de alertas do MU Macro.\n" +
   "Para ligar um PC, abra o MU Macro, vá na aba Alertas e aperte \"Ligar meu Telegram\".\n" +
+  "/ligar CÓDIGO liga o PC pelo código que aparece no MU Macro (dá para mandar do celular)\n" +
   "/status mostra seus PCs\n/desligar para de mandar alertas aqui\n/apagar apaga tudo o que está guardado sobre você";
 
 const pcs = (n: number) => (n === 1 ? "1 PC" : `${n} PCs`);
@@ -140,8 +141,9 @@ const pcs = (n: number) => (n === 1 ? "1 PC" : `${n} PCs`);
 async function comandoDoBot(d: Deps, chat: number, texto: string): Promise<string> {
   const [comando, arg] = texto.trim().split(/\s+/, 2);
   switch (comando.split("@")[0].toLowerCase()) {
-    case "/start": {
-      if (!arg) return AJUDA;
+    case "/start":
+    case "/ligar": {
+      if (!arg) return comando.toLowerCase().startsWith("/ligar") ? "Mande /ligar seguido do código que aparece no MU Macro, na aba Alertas." : AJUDA;
       const pcId = await d.banco.usarCodigo(arg.toUpperCase(), d.agora());
       const pc = pcId ? await d.banco.pcPorId(pcId) : null;
       if (!pc) return "Esse código não vale mais. Gere outro no MU Macro, na aba Alertas.";

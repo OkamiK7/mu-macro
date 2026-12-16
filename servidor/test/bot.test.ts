@@ -32,6 +32,20 @@ describe("bot do Telegram", () => {
     expect(ultima(d)).toBe("Pronto! \"PC da sala\" vai te avisar aqui.");
   });
 
+  it("ligar_com_codigo_liga_o_chat", async () => {
+    const d = deps();
+    const { id, auth } = await criarPc(d);
+    await tratar(mensagem(`/ligar ${(await codigo(d, auth)).toLowerCase()}`), d);
+    expect((await d.banco.pcPorId(id))?.chat_id).toBe(777);
+    expect(ultima(d)).toBe("Pronto! \"PC da sala\" vai te avisar aqui.");
+  });
+
+  it("ligar_sem_codigo_explica", async () => {
+    const d = deps();
+    await tratar(mensagem("/ligar"), d);
+    expect(ultima(d)).toContain("Mande /ligar seguido do código");
+  });
+
   it("codigo_usado_duas_vezes_falha", async () => {
     const d = deps();
     const { id, auth } = await criarPc(d);
