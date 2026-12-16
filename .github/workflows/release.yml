@@ -14,11 +14,11 @@ jobs:
       # Endereço do servidor de alertas, colocado no programa na hora de compilar.
       MU_MACRO_SERVIDOR: ${{ vars.MU_MACRO_SERVIDOR }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable
