@@ -12,14 +12,11 @@ pub struct InfoJanela {
     pub cliente: (i32, i32, u32, u32),
 }
 
-/// É o MU? O exe contém `exe_contem` ou o título contém `titulo_contem` (sem diferenciar
-/// maiúsculas). Um filtro vazio não casa nada.
+/// É o MU, na janela da frente? Mesma regra estrita da vigia: com a regra antiga ("título
+/// contém MU") o próprio "MU Macro" contava como MU, o print da calibração saía dele e o
+/// combo podia apertar teclas fora do jogo.
 pub fn eh_mu(info: &InfoJanela, f: &FiltroJanela) -> bool {
-    let contem = |texto: &str, parte: &str| {
-        let parte = parte.trim().to_lowercase();
-        !parte.is_empty() && texto.to_lowercase().contains(&parte)
-    };
-    contem(&info.exe, &f.exe_contem) || contem(&info.titulo, &f.titulo_contem)
+    eh_mu_vigia(info, f)
 }
 
 /// Regra mais estrita para a vigia, que olha todas as janelas e não só a da frente.
@@ -198,6 +195,15 @@ mod testes {
         let f = FiltroJanela { exe_contem: "".into(), titulo_contem: "MU".into() };
         assert!(eh_mu_vigia(&info("x.exe", "MU Online"), &f));
         assert!(!eh_mu_vigia(&info("x.exe", "Mundo"), &f));
+    }
+
+    #[test]
+    fn frente_nao_confunde_o_proprio_programa_nem_navegador() {
+        let f = FiltroJanela { exe_contem: "main.exe".into(), titulo_contem: "MU".into() };
+        assert!(eh_mu(&info("C:\\mulastpvp\\main.exe", "MU LAST PvP - [Valhalla - PvP 01]"), &f));
+        assert!(!eh_mu(&info("C:\\Users\\x\\AppData\\Local\\MU Macro\\mu-macro.exe", "MU Macro"), &f));
+        assert!(!eh_mu(&info("firefox.exe", "Muse — Mozilla Firefox"), &f));
+        assert!(!eh_mu(&info("chrome.exe", "YouTube Music"), &f));
     }
 
     #[test]

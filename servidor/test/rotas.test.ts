@@ -66,10 +66,12 @@ describe("rotas do PC", () => {
     await ligarTelegram(d, id);
     expect((await tratar(pedido("POST", "/eventos", { tipo: "janela_fechada", janela: "MU 2" }, auth), d)).status).toBe(202);
     expect((await tratar(pedido("POST", "/eventos", { tipo: "tela_parada", janela: "MU 1", minutos: 3 }, auth), d)).status).toBe(202);
+    expect((await tratar(pedido("POST", "/eventos", { tipo: "morreu", janela: "MU 3" }, auth), d)).status).toBe(202);
     expect((await tratar(pedido("POST", "/eventos", { tipo: "teste" }, auth), d)).status).toBe(202);
     expect(d.tg.enviadas.map((m) => m.texto)).toEqual([
       "🔴 PC da sala: a janela MU 2 do MU fechou.",
       "🟠 PC da sala: a tela do MU 1 está parada há 3 min.",
+      "💀 PC da sala: o personagem do MU 3 morreu.",
       "🔔 PC da sala: teste do MU Macro. Os alertas estão chegando.",
     ]);
     expect(d.tg.enviadas.every((m) => m.chat === 555)).toBe(true);

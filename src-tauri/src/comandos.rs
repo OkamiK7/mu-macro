@@ -2,7 +2,8 @@
 use crate::servico::{caminho_config, EstadoUi, Servico};
 use crate::win::captura;
 use base64::Engine;
-use mu_macro_core::perfil::{salvar, validar, Config};
+use mu_macro_core::numeros;
+use mu_macro_core::perfil::{salvar, validar, Config, NumeroHp};
 use serde::Serialize;
 use tauri::State;
 
@@ -31,11 +32,48 @@ pub fn gravar_config(s: State<Servico>, cfg: Config) -> Result<(), String> {
 pub fn print_do_mu(s: State<Servico>) -> Result<PrintMu, String> {
     let q = s.ultimo_quadro.lock().map_err(|_| "erro interno".to_string())?.clone();
     let q = q.ok_or("Deixe o MU na frente por um instante e tente de novo.")?;
+    if let Ok(mut c) = s.quadro_calibracao.lock() {
+        *c = Some(q.clone());
+    }
     Ok(PrintMu {
         png_base64: base64::engine::general_purpose::STANDARD.encode(captura::png(&q)),
         largura: q.w,
         altura: q.h,
     })
+}
+
+#[derive(Debug, Serialize)]
+pub struct NumeroAprendido {
+    /// O que o programa consegue ler agora no retângulo, com os dígitos que já sabe.
+    pub lido: Option<u32>,
+    pub numero_hp: NumeroHp,
+}
+
+/// Ensina os dígitos do jogo: `regiao` (frações de 0 a 1 no print da aba Calibrar) mostra
+/// `valor`. Com `eh_hp`, essa região passa a ser onde a vigia lê o HP.
+#[tauri::command]
+pub fn aprender_numero(s: State<Servico>, regiao: (f32, f32, f32, f32), valor: String, eh_hp: bool) -> Result<NumeroAprendido, String> {
+    let q = s.quadro_calibracao.lock().map_err(|_| "erro interno".to_string())?.clone();
+    let q = q.ok_or("Tire o print do MU primeiro.")?;
+    let (rec, rw, rh) = numeros::recortar(&q.bgra, q.w, q.h, regiao);
+    let r = numeros::Recorte { bgra: &rec, w: rw, h: rh };
+    let mut cfg = s.cfg.lock().map_err(|_| "erro interno".to_string())?.clone();
+    // Dígitos de outro tamanho de janela não servem: começa de novo.
+    let mut n = cfg
+        .numero_hp
+        .clone()
+        .filter(|n| n.largura == q.w && n.altura == q.h)
+        .unwrap_or(NumeroHp { largura: q.w, altura: q.h, regiao: None, digitos: vec![] });
+    numeros::aprender(&r, &valor, &mut n.digitos)?;
+    if eh_hp {
+        n.regiao = Some(regiao);
+    }
+    let lido = numeros::ler(&r, &n.digitos);
+    cfg.numero_hp = Some(n.clone());
+    validar(&cfg)?;
+    salvar(&caminho_config(), &cfg)?;
+    *s.cfg.lock().map_err(|_| "erro interno".to_string())? = cfg;
+    Ok(NumeroAprendido { lido, numero_hp: n })
 }
 
 #[tauri::command]

@@ -8,6 +8,8 @@ pub const RETRATO_H: u32 = 18;
 pub const LIMITE_MUDANCA: f32 = 2.0;
 /// Tempo que a janela precisa ficar sumida antes do alerta.
 pub const ESPERA_FECHADA_MS: u64 = 10_000;
+/// Leituras seguidas de HP 0 antes do alerta de morte (uma só pode ser leitura errada).
+pub const LEITURAS_MORTE: u32 = 2;
 
 /// Reduz uma imagem BGRA (linha 0 em cima) a 32x18 tons de cinza: média de cada bloco.
 pub fn retrato(bgra: &[u8], w: u32, h: u32) -> Vec<u8> {
@@ -48,6 +50,8 @@ pub struct Visto {
     pub titulo: String,
     pub minimizada: bool,
     pub retrato: Option<Vec<u8>>,
+    /// HP lido do número na tela; `None` sem calibração ou sem leitura confiável.
+    pub hp: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -55,6 +59,7 @@ pub struct Visto {
 pub enum EventoVigia {
     JanelaFechada { nome: String },
     TelaParada { nome: String, minutos: u32 },
+    Morreu { nome: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -62,12 +67,14 @@ pub enum SituacaoJanela {
     Ok,
     Parada,
     Minimizada,
+    Morto,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EstadoJanela {
     pub nome: String,
     pub situacao: SituacaoJanela,
+    pub hp: Option<u32>,
 }
 
 #[derive(Debug)]
@@ -80,6 +87,9 @@ struct Rastreada {
     avisou_parada: bool,
     sumiu_em: Option<u64>,
     minimizada: bool,
+    hp: Option<u32>,
+    zeros_hp: u32,
+    avisou_morte: bool,
 }
 
 impl Rastreada {
@@ -126,6 +136,9 @@ impl Vigia {
                 avisou_parada: false,
                 sumiu_em: None,
                 minimizada: false,
+                hp: None,
+                zeros_hp: 0,
+                avisou_morte: false,
             });
         }
 
@@ -133,6 +146,21 @@ impl Vigia {
             let Some(v) = vistos.iter().find(|v| v.hwnd == j.hwnd) else { continue };
             j.sumiu_em = None;
             j.minimizada = v.minimizada;
+            j.hp = v.hp;
+            match v.hp {
+                Some(0) => {
+                    j.zeros_hp += 1;
+                    if j.zeros_hp >= LEITURAS_MORTE && !j.avisou_morte {
+                        j.avisou_morte = true;
+                        eventos.push(EventoVigia::Morreu { nome: j.nome() });
+                    }
+                }
+                Some(_) => {
+                    j.zeros_hp = 0;
+                    j.avisou_morte = false;
+                }
+                None => {}
+            }
             if v.minimizada {
                 j.referencia = None;
                 j.desde_mudou = agora_ms;
@@ -175,8 +203,11 @@ impl Vigia {
             .iter()
             .map(|j| EstadoJanela {
                 nome: j.nome(),
+                hp: j.hp,
                 situacao: if j.minimizada {
                     SituacaoJanela::Minimizada
+                } else if j.avisou_morte {
+                    SituacaoJanela::Morto
                 } else if j.avisou_parada {
                     SituacaoJanela::Parada
                 } else {
@@ -206,7 +237,43 @@ mod testes {
     }
 
     fn visto(hwnd: isize, valor: u8) -> Visto {
-        Visto { hwnd, titulo: "MU".into(), minimizada: false, retrato: ret(valor) }
+        Visto { hwnd, titulo: "MU".into(), minimizada: false, retrato: ret(valor), hp: None }
+    }
+
+    fn com_hp(hwnd: isize, valor: u8, hp: Option<u32>) -> Visto {
+        Visto { hp, ..visto(hwnd, valor) }
+    }
+
+    #[test]
+    fn hp_zero_duas_vezes_avisa_morte_uma_vez() {
+        let mut v = Vigia::new();
+        assert!(v.passo(0, &[com_hp(1, 10, Some(1545))], |_| true, 3).is_empty());
+        assert!(v.passo(2_000, &[com_hp(1, 11, Some(0))], |_| true, 3).is_empty());
+        assert_eq!(v.passo(4_000, &[com_hp(1, 12, Some(0))], |_| true, 3), vec![EventoVigia::Morreu { nome: "MU 1".into() }]);
+        assert_eq!(v.estado()[0].situacao, SituacaoJanela::Morto);
+        assert!(v.passo(6_000, &[com_hp(1, 13, Some(0))], |_| true, 3).is_empty());
+        // voltou com HP: pode avisar de novo na próxima morte
+        assert!(v.passo(8_000, &[com_hp(1, 14, Some(1545))], |_| true, 3).is_empty());
+        assert_eq!(v.estado()[0].hp, Some(1545));
+        v.passo(10_000, &[com_hp(1, 15, Some(0))], |_| true, 3);
+        assert_eq!(v.passo(12_000, &[com_hp(1, 16, Some(0))], |_| true, 3).len(), 1);
+    }
+
+    #[test]
+    fn hp_sem_leitura_nao_avisa_nem_zera() {
+        let mut v = Vigia::new();
+        v.passo(0, &[com_hp(1, 10, Some(0))], |_| true, 3);
+        assert!(v.passo(2_000, &[com_hp(1, 11, None)], |_| true, 3).is_empty());
+        assert_eq!(v.passo(4_000, &[com_hp(1, 12, Some(0))], |_| true, 3).len(), 1);
+    }
+
+    #[test]
+    fn morte_em_contas_diferentes_avisa_cada_uma() {
+        let mut v = Vigia::new();
+        let par = |hp1, hp2| [com_hp(1, 10, hp1), com_hp(2, 10, hp2)];
+        v.passo(0, &par(Some(0), Some(900)), |_| true, 3);
+        assert_eq!(v.passo(2_000, &par(Some(0), Some(0))[..], |_| true, 3), vec![EventoVigia::Morreu { nome: "MU 1".into() }]);
+        assert_eq!(v.passo(4_000, &par(Some(0), Some(0))[..], |_| true, 3), vec![EventoVigia::Morreu { nome: "MU 2".into() }]);
     }
 
     #[test]

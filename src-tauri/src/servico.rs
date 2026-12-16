@@ -37,6 +37,8 @@ pub struct Servico {
     pub ui: Arc<Mutex<EstadoUi>>,
     /// Último print tirado enquanto o MU estava na frente (para a tela de calibração).
     pub ultimo_quadro: Arc<Mutex<Option<Quadro>>>,
+    /// O print que está na aba Calibrar: a marcação do número usa este, não um mais novo.
+    pub quadro_calibracao: Arc<Mutex<Option<Quadro>>>,
 }
 
 /// Lê HP, SD e Mana das barras calibradas para o tamanho do quadro.

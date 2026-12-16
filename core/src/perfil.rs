@@ -131,6 +131,17 @@ pub struct Calibracao {
     pub barras: Vec<Barra>,
 }
 
+/// Onde fica o número do HP e como são os dígitos do jogo, aprendidos na calibração.
+/// Vale para janelas do tamanho `largura` x `altura`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NumeroHp {
+    pub largura: u32,
+    pub altura: u32,
+    /// (x0, y0, x1, y1) de 0 a 1 na área cliente. `None` até o HP ser marcado.
+    pub regiao: Option<(f32, f32, f32, f32)>,
+    pub digitos: Vec<crate::numeros::Glifo>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct FiltroJanela {
@@ -172,6 +183,7 @@ pub struct Config {
     pub segurar_tecla_ms: u32,
     pub calibracoes: Vec<Calibracao>,
     pub alertas: Alertas,
+    pub numero_hp: Option<NumeroHp>,
 }
 
 impl Default for Config {
@@ -185,6 +197,7 @@ impl Default for Config {
             segurar_tecla_ms: 30,
             calibracoes: vec![],
             alertas: Alertas::default(),
+            numero_hp: None,
         }
     }
 }
