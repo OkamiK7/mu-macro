@@ -19,6 +19,10 @@ export interface Barra { recurso: Recurso; topo: [number, number]; fundo: [numbe
 export interface Calibracao { largura: number; altura: number; barras: Barra[] }
 export interface FiltroJanela { exe_contem: string; titulo_contem: string }
 export interface Alertas { ligado: boolean; minutos_parada: number; nome_pc: string }
+export type Regiao = [number, number, number, number];
+export interface Glifo { digito: string; w: number; h: number; bits: boolean[] }
+export interface NumeroHp { largura: number; altura: number; regiao: Regiao | null; digitos: Glifo[] }
+export interface NumeroAprendido { lido: number | null; numero_hp: NumeroHp }
 export interface Config {
   versao: number;
   perfis: Perfil[];
@@ -28,6 +32,7 @@ export interface Config {
   segurar_tecla_ms: number;
   calibracoes: Calibracao[];
   alertas: Alertas;
+  numero_hp: NumeroHp | null;
 }
 
 export interface Niveis { hp: number | null; sd: number | null; mana: number | null }
@@ -35,8 +40,8 @@ export interface Estado { combo_ativo: boolean; pocoes_ativas: boolean; perfil_a
 export interface EstadoUi { estado: Estado; niveis: Niveis; mu_encontrado: boolean; aviso_admin: boolean }
 export interface PrintMu { png_base64: string; largura: number; altura: number }
 
-export type SituacaoJanela = "Ok" | "Parada" | "Minimizada";
-export interface EstadoJanela { nome: string; situacao: SituacaoJanela }
+export type SituacaoJanela = "Ok" | "Parada" | "Minimizada" | "Morto";
+export interface EstadoJanela { nome: string; situacao: SituacaoJanela; hp: number | null }
 export interface EstadoAlertas {
   ligado: boolean;
   telegram_ligado: boolean | null;
@@ -50,6 +55,8 @@ export const NOME_RECURSO: Record<Recurso, string> = { Hp: "HP", Sd: "SD", Mana:
 export const lerConfig = () => invoke<Config>("ler_config");
 export const gravarConfig = (cfg: Config) => invoke<void>("gravar_config", { cfg });
 export const printDoMu = () => invoke<PrintMu>("print_do_mu");
+export const aprenderNumero = (regiao: Regiao, valor: string, ehHp: boolean) =>
+  invoke<NumeroAprendido>("aprender_numero", { regiao, valor, ehHp });
 export const lerEstado = () => invoke<EstadoUi>("estado");
 export const aoMudarEstado = (f: (e: EstadoUi) => void) => listen<EstadoUi>("estado", (ev) => f(ev.payload));
 export const lerEstadoAlertas = () => invoke<EstadoAlertas>("estado_alertas");

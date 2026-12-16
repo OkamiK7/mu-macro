@@ -63,6 +63,8 @@ function textoDoEvento(pc: Pc, corpo: Record<string, unknown>): string | null {
       const min = Number.isInteger(corpo.minutos) ? (corpo.minutos as number) : 0;
       return `🟠 ${pc.nome}: a tela do ${janela} está parada há ${min} min.`;
     }
+    case "morreu":
+      return `💀 ${pc.nome}: o personagem do ${janela} morreu.`;
     case "teste":
       return `🔔 ${pc.nome}: teste do MU Macro. Os alertas estão chegando.`;
     default:

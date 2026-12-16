@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 
-const PASSO: Duration = Duration::from_secs(5);
+/// 2 s: a morte dura pouco na tela antes de o personagem voltar na cidade.
+const PASSO: Duration = Duration::from_secs(2);
 const SINAL_MS: u64 = 2 * 60_000;
 /// Enquanto o Telegram não está ligado, pergunta ao servidor com mais frequência.
 const CONFERIR_LIGACAO_MS: u64 = 15_000;
@@ -60,6 +61,7 @@ pub fn evento_para_json(ev: &EventoVigia) -> Value {
     match ev {
         EventoVigia::JanelaFechada { nome } => json!({ "tipo": "janela_fechada", "janela": nome }),
         EventoVigia::TelaParada { nome, minutos } => json!({ "tipo": "tela_parada", "janela": nome, "minutos": minutos }),
+        EventoVigia::Morreu { nome } => json!({ "tipo": "morreu", "janela": nome }),
     }
 }
 
@@ -95,9 +97,9 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
         let mut emitido = EstadoAlertas::default();
         loop {
             let agora = inicio.elapsed().as_millis() as u64;
-            let (al, filtro, nome) = {
+            let (al, filtro, nome, num_hp) = {
                 let c = cfg.lock().unwrap();
-                (c.alertas.clone(), c.janela.clone(), nome_do_pc(&c))
+                (c.alertas.clone(), c.janela.clone(), nome_do_pc(&c), c.numero_hp.clone())
             };
             let mut st = a.estado.lock().map(|s| s.clone()).unwrap_or_default();
             st.ligado = al.ligado;
@@ -121,7 +123,7 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
             }
 
             if al.ligado {
-                let vistos = janelas_mu::listar(&filtro);
+                let vistos = janelas_mu::listar(&filtro, num_hp.as_ref());
                 for ev in vigia.passo(agora, &vistos, janelas_mu::existe, al.minutos_parada) {
                     fila.por(evento_para_json(&ev));
                 }
@@ -196,6 +198,10 @@ mod testes {
         assert_eq!(
             evento_para_json(&EventoVigia::TelaParada { nome: "MU 2".into(), minutos: 3 }),
             json!({ "tipo": "tela_parada", "janela": "MU 2", "minutos": 3 })
+        );
+        assert_eq!(
+            evento_para_json(&EventoVigia::Morreu { nome: "MU 3".into() }),
+            json!({ "tipo": "morreu", "janela": "MU 3" })
         );
     }
 }

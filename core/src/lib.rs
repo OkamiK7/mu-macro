@@ -6,3 +6,4 @@ pub mod pocoes;
 pub mod combo;
 pub mod motor;
 pub mod vigia;
+pub mod numeros;

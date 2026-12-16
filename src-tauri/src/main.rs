@@ -33,6 +33,7 @@ fn main() {
             comandos::ler_config,
             comandos::gravar_config,
             comandos::print_do_mu,
+            comandos::aprender_numero,
             comandos::estado,
             comandos::estado_alertas,
             comandos::ligar_telegram,

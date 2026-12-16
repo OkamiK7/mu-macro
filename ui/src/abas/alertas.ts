@@ -6,6 +6,7 @@ const SITUACAO: Record<SituacaoJanela, string> = {
   Ok: "OK",
   Parada: "Tela parada",
   Minimizada: "Minimizada (não dá para ler)",
+  Morto: "Morreu (avisado no Telegram)",
 };
 
 function textoTelegram(e: EstadoAlertas | null): string {
@@ -97,6 +98,7 @@ export function alertas(cfg: Config, estado: EstadoAlertas | null, redesenhar: (
         ? el("p", { class: "dica" }, "A vigia está desligada.")
         : janelas.length === 0
           ? el("p", { class: "dica" }, "Nenhuma janela do MU aberta agora.")
-          : el("ul", {}, ...janelas.map((j) => el("li", {}, el("strong", {}, j.nome), ": ", SITUACAO[j.situacao]))),
+          : el("ul", {}, ...janelas.map((j) => el("li", {}, el("strong", {}, j.nome), ": ", SITUACAO[j.situacao],
+            cfg.numero_hp?.regiao ? ` · HP ${j.hp ?? "sem leitura"}` : ""))),
       el("p", { class: "dica" }, "Janela minimizada não pode ser lida. Deixe o MU aberto, mesmo atrás de outras janelas.")));
 }
