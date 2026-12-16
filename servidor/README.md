@@ -4,7 +4,17 @@ Recebe os avisos do MU Macro e manda no Telegram. Roda na Cloudflare (Workers + 
 
 O que ele guarda de cada PC: o número do chat no Telegram, o nome do PC, o horário do último sinal, quantas janelas do MU estavam abertas e uma chave guardada só como hash. Nada do hardware.
 
-## Publicar pela primeira vez
+## Jeito fácil (Windows)
+
+Com a conta da Cloudflare criada e o bot feito no @BotFather, rode dentro desta pasta:
+
+```
+powershell -ExecutionPolicy Bypass -File .\configurar.ps1
+```
+
+Ele pede só o token do bot (sem mostrar na tela), abre o navegador para você entrar na Cloudflare e faz os passos 3 a 9 abaixo sozinho. No fim mostra o endereço do servidor para o passo 10. Pode rodar de novo sem problema.
+
+## Publicar pela primeira vez (passo a passo)
 
 Precisa de Node 20. Todos os comandos rodam dentro desta pasta (`servidor`).
 
