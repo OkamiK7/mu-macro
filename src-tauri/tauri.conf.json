@@ -43,7 +43,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "COLOQUE_A_CHAVE_PUBLICA",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IENBN0MwQTNCRTkyMDREQ0EKUldUS1RTRHBPd3A4eXZ6VzNMemxSUFlBUnVrMXJLeG5aNitpZG9HeFF4TnBwQjZEanp1ZnJNblYK",
       "endpoints": [
         "https://github.com/OkamiK7/mu-macro/releases/latest/download/latest.json"
       ],
