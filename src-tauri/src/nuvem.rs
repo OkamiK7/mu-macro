@@ -66,6 +66,7 @@ impl Fila {
 
 /// Resposta do `GET /pcs/eu`.
 #[derive(Debug, Clone, Deserialize)]
+#[allow(dead_code)]
 pub struct Eu {
     pub nome: String,
     pub telegram_ligado: bool,
