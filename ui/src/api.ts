@@ -18,6 +18,7 @@ export interface Perfil { nome: string; combo: Combo; pocoes: Pocoes; atalhos: A
 export interface Barra { recurso: Recurso; topo: [number, number]; fundo: [number, number] }
 export interface Calibracao { largura: number; altura: number; barras: Barra[] }
 export interface FiltroJanela { exe_contem: string; titulo_contem: string }
+export interface Alertas { ligado: boolean; minutos_parada: number; nome_pc: string }
 export interface Config {
   versao: number;
   perfis: Perfil[];
@@ -26,12 +27,23 @@ export interface Config {
   max_teclas_por_seg: number;
   segurar_tecla_ms: number;
   calibracoes: Calibracao[];
+  alertas: Alertas;
 }
 
 export interface Niveis { hp: number | null; sd: number | null; mana: number | null }
 export interface Estado { combo_ativo: boolean; pocoes_ativas: boolean; perfil_ativo: number; pausado: boolean }
 export interface EstadoUi { estado: Estado; niveis: Niveis; mu_encontrado: boolean; aviso_admin: boolean }
 export interface PrintMu { png_base64: string; largura: number; altura: number }
+
+export type SituacaoJanela = "Ok" | "Parada" | "Minimizada";
+export interface EstadoJanela { nome: string; situacao: SituacaoJanela }
+export interface EstadoAlertas {
+  ligado: boolean;
+  telegram_ligado: boolean | null;
+  janelas: EstadoJanela[];
+  pendentes: number;
+  erro: string | null;
+}
 
 export const NOME_RECURSO: Record<Recurso, string> = { Hp: "HP", Sd: "SD", Mana: "Mana" };
 
@@ -40,3 +52,7 @@ export const gravarConfig = (cfg: Config) => invoke<void>("gravar_config", { cfg
 export const printDoMu = () => invoke<PrintMu>("print_do_mu");
 export const lerEstado = () => invoke<EstadoUi>("estado");
 export const aoMudarEstado = (f: (e: EstadoUi) => void) => listen<EstadoUi>("estado", (ev) => f(ev.payload));
+export const lerEstadoAlertas = () => invoke<EstadoAlertas>("estado_alertas");
+export const aoMudarAlertas = (f: (e: EstadoAlertas) => void) => listen<EstadoAlertas>("alertas", (ev) => f(ev.payload));
+export const ligarTelegram = () => invoke<string>("ligar_telegram");
+export const mandarTeste = () => invoke<void>("mandar_teste");
