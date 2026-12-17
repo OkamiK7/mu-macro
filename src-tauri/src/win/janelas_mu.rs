@@ -68,12 +68,13 @@ mod sistema {
         let mut motivos = Motivos::new();
         for hwnd in todas {
             unsafe {
-                if !IsWindowVisible(hwnd).as_bool() {
-                    continue;
-                }
+                let visivel = IsWindowVisible(hwnd).as_bool();
                 let mut buf = [0u16; 512];
                 let n = GetWindowTextW(hwnd, &mut buf);
                 let titulo = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+                if !visivel && titulo.is_empty() {
+                    continue;
+                }
                 let mut pid = 0u32;
                 GetWindowThreadProcessId(hwnd, Some(&mut pid));
                 if pid == GetCurrentProcessId() {
@@ -84,12 +85,19 @@ mod sistema {
                 if !eh_mu_vigia(&info, f) {
                     continue;
                 }
+                // Escondida (o F5 do MU manda a janela para a bandeja) ou pequena demais: fica fora
+                // da vigia, mas o /print diz por que a imagem dela é de antes.
+                if !visivel {
+                    motivos.insert(hwnd.0 as isize, "janela escondida na bandeja (F5)");
+                    continue;
+                }
                 let minimizada = IsIconic(hwnd).as_bool();
                 let mut r = RECT::default();
                 if !minimizada
                     && GetClientRect(hwnd, &mut r).is_ok()
                     && (r.right - r.left < MENOR_JANELA.0 || r.bottom - r.top < MENOR_JANELA.1)
                 {
+                    motivos.insert(hwnd.0 as isize, "janela reduzida (menor que 640x480)");
                     continue;
                 }
                 // PrintWindow espera a janela responder; num MU travado ("Não respondendo") ele
