@@ -152,16 +152,18 @@ describe("rotas do PC", () => {
     expect((await tratar(pedido("POST", "/eventos", { tipo: "outro" }, auth), d)).status).toBe(400);
   });
 
-  it("limite_de_30_por_hora", async () => {
+  it("limite_de_300_por_hora_sem_contar_o_print", async () => {
     const d = deps();
     const { auth, id } = await criar(d);
     await ligarTelegram(d, id);
-    for (let i = 0; i < 35; i++) await tratar(pedido("POST", "/eventos", { tipo: "teste" }, auth), d);
-    expect(d.tg.enviadas.length).toBe(30);
+    for (let i = 0; i < 305; i++) await tratar(pedido("POST", "/eventos", { tipo: "teste" }, auth), d);
+    expect(d.tg.enviadas.length).toBe(300);
     expect((await d.banco.pcPorId(id))?.descartados).toBe(5);
+    await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 1" }, auth), d);
+    expect(d.tg.enviadas.length).toBe(301);
     d.relogio.t += 3_600_000;
     await tratar(pedido("POST", "/eventos", { tipo: "teste" }, auth), d);
-    expect(d.tg.enviadas.length).toBe(31);
+    expect(d.tg.enviadas.length).toBe(302);
   });
 
   it("sinal_guarda_e_depois_de_offline_avisa_que_voltou", async () => {

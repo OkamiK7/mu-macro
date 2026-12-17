@@ -1,7 +1,7 @@
 // Regras do servidor de alertas, sem nada da Cloudflare: o banco e o Telegram chegam por `Deps`.
 import type { Deps, Pc } from "./tipos";
 
-export const LIMITE_POR_HORA = 30;
+export const LIMITE_POR_HORA = 300;
 export const HORA_MS = 3_600_000;
 export const CODIGO_MS = 10 * 60_000;
 export const SEM_SINAL_MS = 6 * 60_000;
@@ -34,8 +34,14 @@ async function autenticar(req: Request, d: Deps): Promise<Pc | null> {
 }
 
 /** Manda uma mensagem ao chat do PC respeitando o limite por hora. Devolve se mandou. */
-export async function mandarAviso(d: Deps, pc: Pc, texto: string, foto?: Uint8Array): Promise<boolean> {
+/** `contar = false`: resposta a um pedido do próprio usuário (/print), fora do limite por hora. */
+export async function mandarAviso(d: Deps, pc: Pc, texto: string, foto?: Uint8Array, contar = true): Promise<boolean> {
   if (pc.chat_id === null) return false;
+  if (!contar) {
+    if (foto) await d.tg.enviarFoto(pc.chat_id, foto, texto);
+    else await d.tg.enviar(pc.chat_id, texto);
+    return true;
+  }
   const agora = d.agora();
   let { hora_inicio, hora_contagem } = pc;
   if (agora - hora_inicio >= HORA_MS) {
@@ -139,7 +145,7 @@ async function rotasDoPc(req: Request, d: Deps, rota: string): Promise<Response>
     const texto = textoDoEvento(pc, corpo);
     if (!texto) return json({ erro: "evento_invalido" }, 400);
     if (pc.chat_id === null) return json({ erro: "telegram_nao_ligado" }, 409);
-    await mandarAviso(d, pc, texto, lerFoto(corpo.foto));
+    await mandarAviso(d, pc, texto, lerFoto(corpo.foto), corpo.tipo !== "print");
     return vazio(202);
   }
   return json({ erro: "nao_encontrado" }, 404);

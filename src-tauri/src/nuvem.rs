@@ -36,8 +36,9 @@ pub enum Resultado {
 
 pub const FILA_MAX: usize = 50;
 /// Fotos guardadas na fila; as mais velhas seguem só com o texto, para a fila não crescer
-/// demais quando o servidor fica muito tempo fora.
-pub const FOTOS_MAX: usize = 5;
+/// demais quando o servidor fica muito tempo fora. Cabe o /print de 50 janelas de uma vez
+/// (um JPEG de 1600x900 tem uns 300 KB; 50 dão uns 20 MB de memória no pior caso).
+pub const FOTOS_MAX: usize = 50;
 
 #[derive(Debug, Default)]
 pub struct Fila {
@@ -227,9 +228,9 @@ mod testes {
     }
 
     #[test]
-    fn fila_guarda_so_as_5_fotos_mais_novas() {
+    fn fila_guarda_so_as_fotos_mais_novas() {
         let mut f = Fila::default();
-        for i in 0..7 {
+        for i in 0..FOTOS_MAX as i64 + 2 {
             f.por(json!({ "n": i, "foto": "x" }));
         }
         let mut com_foto = vec![];
@@ -239,7 +240,7 @@ mod testes {
             }
             Resultado::Ok
         });
-        assert_eq!(com_foto, vec![2, 3, 4, 5, 6]);
+        assert_eq!(com_foto, (2..FOTOS_MAX as i64 + 2).collect::<Vec<_>>(), "um /print de 7 janelas não perde foto");
     }
 
     #[test]
