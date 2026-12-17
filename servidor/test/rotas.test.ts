@@ -75,6 +75,18 @@ describe("rotas do PC", () => {
     expect(await r.json()).toEqual({ nomes: ["Hydra", "Red Dragon"] });
   });
 
+  it("print_com_imagem_antiga_diz_a_hora_e_o_motivo", async () => {
+    const d = deps();
+    const { auth, id } = await criar(d);
+    await ligarTelegram(d, id);
+    await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 1", foto: "AQID", motivo: "janela minimizada", antiga: "20:41" }, auth), d);
+    await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 2", foto: "AQID", antiga: "nao e hora" }, auth), d);
+    expect(d.tg.fotos.map((f) => f.legenda)).toEqual([
+      "📸 PC da sala: MU 1 (imagem das 20:41; agora: janela minimizada).",
+      "📸 PC da sala: MU 2",
+    ]);
+  });
+
   it("foto_invalida_vira_so_texto", async () => {
     const d = deps();
     const { auth, id } = await criar(d);
@@ -90,9 +102,11 @@ describe("rotas do PC", () => {
     await ligarTelegram(d, id);
     await tratar(pedido("POST", "/eventos", { tipo: "print" }, auth), d);
     await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 2" }, auth), d);
+    await tratar(pedido("POST", "/eventos", { tipo: "print", janela: "MU 3", motivo: "o Windows não deixou tirar o print" }, auth), d);
     expect(d.tg.enviadas.map((m) => m.texto)).toEqual([
       "📸 PC da sala: nenhuma janela do MU aberta.",
       "📸 PC da sala: MU 2 sem imagem (minimizada?).",
+      "📸 PC da sala: MU 3 sem imagem (o Windows não deixou tirar o print).",
     ]);
   });
 

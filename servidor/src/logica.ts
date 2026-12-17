@@ -87,9 +87,16 @@ function textoDoEvento(pc: Pc, corpo: Record<string, unknown>): string | null {
       if (corpo.causa === "mob" && matador) return `💀 ${pc.nome}: ${quem} foi morto pelo boss/mob de evento ${matador}${onde}.`;
       return `💀 ${pc.nome}: ${quem} morreu para os mobs do spot${onde}.`;
     }
-    case "print":
+    case "print": {
       if (typeof corpo.janela !== "string") return `📸 ${pc.nome}: nenhuma janela do MU aberta.`;
-      return typeof corpo.foto === "string" ? `📸 ${pc.nome}: ${janela}` : `📸 ${pc.nome}: ${janela} sem imagem (minimizada?).`;
+      // Versões até a 0.1.4 não mandam o motivo; as novas dizem por que não há imagem atual.
+      const motivo = typeof corpo.motivo === "string" && corpo.motivo.trim() ? corpo.motivo.trim().slice(0, 80) : null;
+      const antiga = typeof corpo.antiga === "string" && /^\d\d:\d\d$/.test(corpo.antiga) ? corpo.antiga : null;
+      if (typeof corpo.foto === "string") {
+        return antiga && motivo ? `📸 ${pc.nome}: ${janela} (imagem das ${antiga}; agora: ${motivo}).` : `📸 ${pc.nome}: ${janela}`;
+      }
+      return `📸 ${pc.nome}: ${janela} sem imagem (${motivo ?? "minimizada?"}).`;
+    }
     case "teste":
       return `🔔 ${pc.nome}: teste do MU Macro. Os alertas estão chegando.`;
     default:

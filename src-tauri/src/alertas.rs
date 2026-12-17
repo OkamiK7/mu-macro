@@ -5,6 +5,7 @@ use crate::prints;
 use crate::servico::caminho_config;
 use crate::win::captura::{jpg, Quadro};
 use crate::win::{janelas_mu, ocr};
+use crate::win::janelas_mu::Motivos;
 use base64::Engine;
 use mu_macro_core::matador::{classificar, mapa_do_titulo, personagem_do_titulo, semelhanca, Banco, Causa, Kill};
 use mu_macro_core::perfil::Config;
@@ -196,7 +197,8 @@ fn registrar(ev: &EventoVigia, q: Option<&Quadro>, info: Option<&InfoMorte>) -> 
 }
 
 /// Resposta ao /print do Telegram: a foto de cada janela (ou o aviso de que não há janela).
-fn pedido_de_print(janelas: &[EstadoJanela], ultimos: &HashMap<isize, Quadro>) -> Vec<Value> {
+/// Janela sem imagem agora leva o motivo; se tiver uma imagem de antes, vai com a hora dela.
+fn pedido_de_print(janelas: &[EstadoJanela], ultimos: &HashMap<isize, Quadro>, horas: &HashMap<isize, String>, motivos: &Motivos) -> Vec<Value> {
     if janelas.is_empty() {
         return vec![json!({ "tipo": "print" })];
     }
@@ -206,6 +208,12 @@ fn pedido_de_print(janelas: &[EstadoJanela], ultimos: &HashMap<isize, Quadro>) -
             let mut v = json!({ "tipo": "print", "janela": j.nome });
             if let Some(q) = ultimos.get(&j.hwnd) {
                 v["foto"] = json!(base64::engine::general_purpose::STANDARD.encode(jpg(q)));
+            }
+            if let Some(m) = motivos.get(&j.hwnd) {
+                v["motivo"] = json!(m);
+                if let Some(h) = horas.get(&j.hwnd).filter(|_| v.get("foto").is_some()) {
+                    v["antiga"] = json!(h);
+                }
             }
             v
         })
@@ -244,6 +252,8 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
         let mut emitido = EstadoAlertas::default();
         // Última imagem de cada janela vigiada: a janela que fechou ainda tem o seu print.
         let mut ultimos: HashMap<isize, Quadro> = HashMap::new();
+        let mut horas: HashMap<isize, String> = HashMap::new();
+        let mut motivos = Motivos::new();
         let mut frases = Frases::carregar();
         let mut ultima_lista: Option<u64> = None;
         let mut fila_espera: Option<u64> = None;
@@ -275,7 +285,8 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
             }
 
             if al.ligado {
-                let (vistos, quadros) = janelas_mu::listar(&filtro, num_hp.as_ref(), &cal);
+                let (vistos, quadros, agora_sem) = janelas_mu::listar(&filtro, num_hp.as_ref(), &cal);
+                motivos = agora_sem;
                 let antes = vigia.estado();
                 let eventos = vigia.passo(agora, &vistos, janelas_mu::existe, al.minutos_parada);
                 st.janelas = vigia.estado();
@@ -284,6 +295,8 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
                     frases.ler(agora, *h, ocr::ler_kills(q), &meus);
                 }
                 frases.salvar();
+                let hora = prints::agora().hora[..5].to_string();
+                horas.extend(quadros.keys().map(|h| (*h, hora.clone())));
                 ultimos.extend(quadros);
                 for ev in eventos {
                     let nome = nome_e_pasta(&ev).0;
@@ -305,10 +318,13 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
                     fila.por(registrar(&ev, hwnd.and_then(|h| ultimos.get(&h)), info.as_ref()));
                 }
                 ultimos.retain(|h, _| st.janelas.iter().any(|j| j.hwnd == *h));
+                horas.retain(|h, _| ultimos.contains_key(h));
             } else {
                 vigia = Vigia::new();
                 st.janelas = vec![];
                 ultimos.clear();
+                horas.clear();
+                motivos.clear();
             }
 
             if cadastrado {
@@ -332,7 +348,7 @@ pub fn iniciar(app: AppHandle, cfg: Arc<Mutex<Config>>, a: Alertas) {
                         Ok(eu) => {
                             st.telegram_ligado = Some(eu.telegram_ligado);
                             if eu.print_pedido {
-                                for v in pedido_de_print(&st.janelas, &ultimos) {
+                                for v in pedido_de_print(&st.janelas, &ultimos, &horas, &motivos) {
                                     fila.por(v);
                                 }
                             }
@@ -438,10 +454,16 @@ mod testes {
         let j = |hwnd: isize, nome: &str| EstadoJanela { hwnd, nome: nome.into(), situacao: SituacaoJanela::Ok, hp: None };
         let mut ultimos = HashMap::new();
         ultimos.insert(1, Quadro { w: 8, h: 8, bgra: vec![200; 256] });
-        let v = pedido_de_print(&[j(1, "MU 1"), j(2, "MU 2")], &ultimos);
-        assert_eq!(v.len(), 2);
+        ultimos.insert(3, Quadro { w: 8, h: 8, bgra: vec![200; 256] });
+        let horas = HashMap::from([(1, "20:40".to_string()), (3, "20:41".to_string())]);
+        let motivos = Motivos::from([(2, "o Windows não deixou tirar o print"), (3, "janela minimizada")]);
+        let v = pedido_de_print(&[j(1, "MU 1"), j(2, "MU 2"), j(3, "MU 3")], &ultimos, &horas, &motivos);
+        assert_eq!(v.len(), 3);
         assert!(v[0]["foto"].as_str().is_some_and(|f| f.len() > 100));
-        assert_eq!(v[1], json!({ "tipo": "print", "janela": "MU 2" }));
-        assert_eq!(pedido_de_print(&[], &ultimos), vec![json!({ "tipo": "print" })]);
+        assert!(v[0].get("antiga").is_none(), "imagem desta volta não é antiga");
+        assert_eq!(v[1], json!({ "tipo": "print", "janela": "MU 2", "motivo": "o Windows não deixou tirar o print" }));
+        assert_eq!((v[2]["motivo"].as_str(), v[2]["antiga"].as_str()), (Some("janela minimizada"), Some("20:41")));
+        assert!(v[2]["foto"].is_string());
+        assert_eq!(pedido_de_print(&[], &ultimos, &horas, &motivos), vec![json!({ "tipo": "print" })]);
     }
 }
